@@ -1,0 +1,249 @@
+package cpu
+
+import (
+	"errors"
+	"fmt"
+)
+
+// Opcode | Text    | Size | Effect                | Done
+// 01     | nop     | 1    | nothing               | yes
+// 00     | halt    | 1    | Halted = true; then Step does nothing | yes
+// 10–17  | ld R, N | 2    | R[op-0x10] = N; set Z, N; C untouched | yes
+// 30–37  | inc R   | 1    | R[op-0x30]++ (wraps); set Z, N; C untouched | yes
+// 40–47  | dec R   | 1    | R[op-0x40]-- (wraps); set Z, N; C untouched | yes
+// 38–3B  | inc RR  | 1    | pair(op-0x30)+1 (wraps at 0xFFFF); set Z, N via setZN16 (N = bit 15: our choice, manual silent); C untouched | yes
+// 48–4B  | dec RR  | 1    | pair(op-0x40)-1 (wraps at 0x0000); set Z, N via setZN16 (N = bit 15: our choice, manual silent); C untouched | yes
+// 18–1B  | ld RR, NN | 3  | setPair(op-0x10, NN), NN low byte first; set Z, N via setZN16 (N = bit 15: our choice, manual silent); C untouched | yes
+// 1C     | ld sp, NN | 3  | SP = NN, low byte first; set Z, N via setZN16 (N = bit 15: our choice, manual silent; follows the opcode table, not "SP does not affect flags": our choice); C untouched | yes
+// 3C     | inc sp    | 1  | SP++ (wraps); set Z, N via setZN16 (N = bit 15: our choice, manual silent; follows the opcode table, not "SP does not affect flags": our choice); C untouched | yes
+// 4C     | dec sp    | 1  | SP-- (wraps); set Z, N via setZN16 (N = bit 15: our choice, manual silent; follows the opcode table, not "SP does not affect flags": our choice); C untouched | yes
+// F7     | jmp NN    | 3  | PC = NN (low byte first); no PC += 3; flags untouched | yes
+// F0     | bra D     | 2  | PC += 2, then PC += signed D; flags untouched | yes
+// F1     | beq D     | 2  | branch if Z set; flags untouched | yes
+// F2     | bne D     | 2  | branch if Z clear; flags untouched | yes
+// F3     | bcs D     | 2  | branch if C set; flags untouched | yes
+// F4     | bcc D     | 2  | branch if C clear; flags untouched | yes
+// F5     | bmi D     | 2  | branch if N set; flags untouched | yes
+// F6     | bpl D     | 2  | branch if N clear; flags untouched | yes
+// other  | illegal   | -  | return *IllegalInstructionError{op, PC}; PC unchanged (stands in for the manual's trap: our choice) | yes
+
+// Flag bits in PS.
+const (
+	FlagC byte = 1 << 0 // 0x01, carry
+	FlagZ byte = 1 << 1 // 0x02, zero
+	FlagN byte = 1 << 7 // 0x80, negative: bit 7
+)
+
+// CPU is the state of an R8 processor.
+type CPU struct {
+	PC     uint16      // address of the next byte to run
+	Memory [65536]byte // 64 KiB
+	R      [8]byte     // a..h, indexed by register ID
+	PS     byte        // flags, see FlagC/FlagZ/FlagN
+	SP     uint16      // stack pointer, ID 0xC; zero on reset
+	Halted bool        // true once halt has run
+}
+
+// IllegalInstructionError reports an undefined opcode and the address it was
+// fetched from.
+type IllegalInstructionError struct {
+	Opcode byte
+	PC     uint16
+}
+
+func (e *IllegalInstructionError) Error() string {
+	return fmt.Sprintf("illegal instruction: 0x%02X at PC=0x%04X", e.Opcode, e.PC)
+}
+
+// Step runs the one instruction at PC.
+func (c *CPU) Step() error {
+	if c.Halted {
+		return nil
+	}
+
+	op := c.Memory[c.PC]
+	switch op {
+	case 0x01:
+		c.PC++
+	case 0x00:
+		c.PC++
+		c.Halted = true
+	case 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17:
+		c.R[op-0x10] = c.Memory[c.PC+1]
+		c.setZN(c.R[op-0x10])
+		c.PC += 2
+	case 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37:
+		c.R[op-0x30]++
+		c.setZN(c.R[op-0x30])
+		c.PC++
+	case 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47:
+		c.R[op-0x40]--
+		c.setZN(c.R[op-0x40])
+		c.PC++
+	case 0x38, 0x39, 0x3A, 0x3B:
+		v := c.pair(op-0x30) + 1
+		c.setPair(op-0x30, v)
+		c.setZN16(v)
+		c.PC++
+	case 0x48, 0x49, 0x4A, 0x4B:
+		v := c.pair(op-0x40) - 1
+		c.setPair(op-0x40, v)
+		c.setZN16(v)
+		c.PC++
+	case 0x18, 0x19, 0x1A, 0x1B:
+		v := c.word(c.PC + 1)
+		c.setPair(op-0x10, v)
+		c.setZN16(v)
+		c.PC += 3
+	case 0x1C:
+		v := c.word(c.PC + 1)
+		c.SP = v
+		c.setZN16(v)
+		c.PC += 3
+	case 0x3C:
+		c.SP++
+		c.setZN16(c.SP)
+		c.PC++
+	case 0x4C: // dec sp
+		c.SP--
+		c.setZN16(c.SP)
+		c.PC++
+	case 0xF7: // jmp NN
+		c.PC = c.word(c.PC + 1)
+	case 0xF0: // bra
+		c.branch(true)
+	case 0xF1: // beq
+		c.branch(c.PS&FlagZ != 0)
+	case 0xF2: // bne
+		c.branch(c.PS&FlagZ == 0)
+	case 0xF3: // bcs
+		c.branch(c.PS&FlagC != 0)
+	case 0xF4: // bcc
+		c.branch(c.PS&FlagC == 0)
+	case 0xF5: // bmi
+		c.branch(c.PS&FlagN != 0)
+	case 0xF6: // bpl
+		c.branch(c.PS&FlagN == 0)
+	default:
+		return &IllegalInstructionError{Opcode: op, PC: c.PC}
+	}
+	return nil
+}
+
+// Run calls Step until the CPU halts or Step returns an error.
+func (c *CPU) Run() error {
+	for !c.Halted {
+		if err := c.Step(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ErrStepLimit means Run stopped before the CPU halted.
+var ErrStepLimit = errors.New("step limit reached before halt")
+
+// RunN calls Step until the CPU halts, Step fails, or max steps have run.
+func (c *CPU) RunN(max int) error {
+	for range max {
+		if c.Halted {
+			return nil
+		}
+		if err := c.Step(); err != nil {
+			return err
+		}
+	}
+	if c.Halted {
+		return nil
+	}
+	return ErrStepLimit
+}
+
+// setZN sets Z and N from a result, leaving the other flags alone.
+func (c *CPU) setZN(v byte) {
+	c.PS &^= FlagZ | FlagN // clear Z and N first
+	if v == 0 {
+		c.PS |= FlagZ // turn Z on
+	}
+	if v&FlagN != 0 {
+		c.PS |= FlagN // bit 7 of v is on, so turn N on
+	}
+}
+
+// setZN16 sets Z and N from a 16-bit result, leaving the other flags alone.
+// Z: v == 0. N: bit 15. The manual only defines N for bit 7, so bit 15 is
+// our choice for 16-bit results.
+func (c *CPU) setZN16(v uint16) {
+	c.PS &^= FlagZ | FlagN
+	if v == 0 {
+		c.PS |= FlagZ
+	}
+	if v&0x8000 != 0 {
+		c.PS |= FlagN
+	}
+}
+
+// pair returns the 16-bit value of pair id (0x8 = ab … 0xB = gh).
+// The first-named register is the high byte.
+func (c *CPU) pair(id byte) uint16 {
+	hi := (id - 8) * 2
+	return uint16(c.R[hi])<<8 | uint16(c.R[hi+1])
+}
+
+// setPair stores v into pair id: high byte first register, low byte second.
+func (c *CPU) setPair(id byte, v uint16) {
+	hi := (id - 8) * 2
+	c.R[hi] = byte(v >> 8) // high byte
+	c.R[hi+1] = byte(v)    // low byte
+}
+
+// word reads a 16-bit value at addr, low byte first.
+// addr+1 wraps to 0x0000 at the end of memory.
+func (c *CPU) word(addr uint16) uint16 {
+	// Read each byte on its own, rather than taking a slice
+	// with binary.LittleEndian.Uint16(c.Memory[c.PC+1 : c.PC+3]).
+	// With two separate reads, c.PC+1 and c.PC+2 wrap to 0 at the
+	// end of memory, the way PC does. A slice that
+	// crosses 0xFFFF would panic instead.
+	lo := c.Memory[addr]
+	hi := c.Memory[addr+1]
+	return uint16(hi)<<8 | uint16(lo)
+}
+
+// branch reads the signed offset, moves PC past the 2-byte branch, and
+// adds the offset only if taken. The offset counts from the next instruction.
+func (c *CPU) branch(taken bool) {
+	off := c.Memory[c.PC+1]
+	c.PC += 2
+	if taken {
+		c.PC += uint16(int8(off))
+	}
+}
+
+// Reset clears the registers, flags, SP and Halted, and loads PC from the
+// reset vector at 0xFFFE (low byte first). Memory is left as it is: our choice.
+func (c *CPU) Reset() {
+	c.R = [8]byte{}
+	c.PS = 0
+	c.SP = 0
+	c.Halted = false
+	c.PC = c.word(0xFFFE)
+}
+
+// ErrProgramTooLarge is returned by LoadProgram when the program would
+// overwrite the reset vector at 0xFFFE.
+var ErrProgramTooLarge = errors.New("program does not fit below the reset vector")
+
+// LoadProgram copies program into memory at addr, points the reset vector at
+// addr, and resets, so the next Step runs the program's first instruction.
+// If program would reach 0xFFFE, it returns ErrProgramTooLarge and changes nothing.
+func (c *CPU) LoadProgram(program []byte, addr uint16) error {
+	if len(program) > 0xFFFE-int(addr) {
+		return fmt.Errorf("%w: %d bytes at 0x%04X", ErrProgramTooLarge, len(program), addr)
+	}
+	copy(c.Memory[addr:], program)
+	c.Memory[0xFFFE] = byte(addr)      // low byte
+	c.Memory[0xFFFF] = byte(addr >> 8) // high byte
+	c.Reset()
+	return nil
+}
