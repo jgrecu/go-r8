@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	r8 "github.com/jgrecu/go-r8"
+	"github.com/jgrecu/go-r8/asm" // CHANGED 1: new import, so the test can name asm.ErrUnknownMnemonic
 )
 
 func writeTemp(t *testing.T, name, content string) string {
@@ -28,7 +28,8 @@ func TestRunWritesMachineCodeToStdout(t *testing.T) {
 	if err := run([]string{"-o", "-", src}, &stdout); err != nil {
 		t.Fatal(err)
 	}
-	want := []byte{r8.OpLdRN, 3, r8.OpDecR, r8.OpBne, 0xFD, r8.OpHalt}
+
+	want := []byte{0x10, 3, 0x40, 0xF2, 0xFD, 0x00} // ld a, 3 / dec a / bne 0xFD / halt
 	if !bytes.Equal(stdout.Bytes(), want) {
 		t.Errorf("want %v, got %v", want, stdout.Bytes())
 	}
@@ -36,7 +37,7 @@ func TestRunWritesMachineCodeToStdout(t *testing.T) {
 
 func TestRunWritesMachineCodeToFile(t *testing.T) {
 	t.Parallel()
-	src := writeTemp(t, "prog.src", "inc a halt")
+	src := writeTemp(t, "prog.src", "inc a\nhalt") // CHANGED 2: one instruction per line
 	out := filepath.Join(t.TempDir(), "prog.bin")
 	if err := run([]string{"-o", out, src}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
@@ -45,7 +46,7 @@ func TestRunWritesMachineCodeToFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []byte{r8.OpIncR, r8.OpHalt}; !bytes.Equal(got, want) {
+	if want := []byte{0x30, 0x00}; !bytes.Equal(got, want) {
 		t.Errorf("want %v, got %v", want, got)
 	}
 }
@@ -54,8 +55,8 @@ func TestRunReportsAssemblyErrors(t *testing.T) {
 	t.Parallel()
 	src := writeTemp(t, "prog.src", "foo")
 	err := run([]string{"-o", "-", src}, &bytes.Buffer{})
-	if !errors.Is(err, r8.ErrUnknownInstruction) {
-		t.Errorf("want ErrUnknownInstruction, got %v", err)
+	if !errors.Is(err, asm.ErrUnknownMnemonic) { // CHANGED 3: your sentinel, not r8's
+		t.Errorf("want ErrUnknownMnemonic, got %v", err)
 	}
 }
 

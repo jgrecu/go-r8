@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	r8 "github.com/jgrecu/go-r8"
 )
 
 func writeTemp(t *testing.T, name string, content []byte) string {
@@ -23,19 +21,19 @@ func writeTemp(t *testing.T, name string, content []byte) string {
 
 func TestRunWritesSourceToStdout(t *testing.T) {
 	t.Parallel()
-	bin := writeTemp(t, "prog.bin", []byte{r8.OpLdRN, 3, r8.OpDecR, r8.OpBne, 0xFD, r8.OpHalt})
+	bin := writeTemp(t, "prog.bin", []byte{0x10, 0x03, 0x40, 0xF2, 0xFD, 0x00})
 	var stdout bytes.Buffer
 	if err := run([]string{"-o", "-", bin}, &stdout); err != nil {
 		t.Fatal(err)
 	}
-	if want := "ld a, 0x03\ndec a\nbne 0xFD ; bne -3\nhalt\n"; stdout.String() != want {
+	if want := "ld a, 0x03\ndec a\nbne 0xFD\nhalt\n"; stdout.String() != want {
 		t.Errorf("want %q, got %q", want, stdout.String())
 	}
 }
 
 func TestRunWritesSourceToFile(t *testing.T) {
 	t.Parallel()
-	bin := writeTemp(t, "prog.bin", []byte{r8.OpIncR, r8.OpHalt})
+	bin := writeTemp(t, "prog.bin", []byte{0x30, 0x00})
 	out := filepath.Join(t.TempDir(), "prog.src")
 	var stdout bytes.Buffer
 	if err := run([]string{"-o", out, bin}, &stdout); err != nil {
@@ -50,6 +48,18 @@ func TestRunWritesSourceToFile(t *testing.T) {
 	}
 	if stdout.Len() != 0 {
 		t.Errorf("want nothing on stdout when writing a file, got %q", stdout.String())
+	}
+}
+
+func TestRunReportsDisassemblyErrors(t *testing.T) {
+	t.Parallel()
+	bin := writeTemp(t, "prog.bin", []byte{0x00, 0x02})
+	err := run([]string{"-o", "-", bin}, &bytes.Buffer{})
+	if err == nil {
+		t.Fatal("want an error for opcode 0x02, got nil")
+	}
+	if !strings.Contains(err.Error(), "byte 1: unknown opcode 0x02") {
+		t.Errorf("want position and opcode in the error, got %v", err)
 	}
 }
 
@@ -89,7 +99,7 @@ func TestRunMissingInputFile(t *testing.T) {
 
 func TestRunCannotWriteToNonexistentDirectory(t *testing.T) {
 	t.Parallel()
-	bin := writeTemp(t, "prog.bin", []byte{r8.OpHalt})
+	bin := writeTemp(t, "prog.bin", []byte{0x00})
 	out := filepath.Join(t.TempDir(), "nope", "prog.src")
 	if err := run([]string{"-o", out, bin}, &bytes.Buffer{}); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("want fs.ErrNotExist, got %v", err)
