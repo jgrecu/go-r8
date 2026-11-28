@@ -18,7 +18,7 @@ The binary data modulated onto the optical carrier signal suddenly changed from 
 
 The problem appears to be localised to a subsystem known as the _RTFM_ (Remote Telemetry and Flight Management) computer, responsible for the communications link between the spacecraft and Earth. Engineers are speculating that its memory may have been corrupted by a cosmic ray impact, causing the software to malfunction.
 
-That's where you come in. We urgently need your help to investigate the RTFM software issue. Specifically, the first thing we need is a Go program that can execute code written for the spacecraft's onboard computer. A program like this is called an **emulator**: it acts like a model of the computer's central processing unit (**CPU**), and will enable us to write and test code before uploading it to the RTFM for real.
+That's where you come in. We urgently need your help to investigate the RTFM software issue. Specifically, we need a Go program that can execute code written for the spacecraft's onboard computer. A program like this is called an **emulator**: it acts like a model of the computer's central processing unit (**CPU**), and will enable us to write and test code before uploading it to the RTFM for real.
 
 You might also have heard the term **virtual machine**, meaning not “nearly a machine”, but something more like “not physically a machine, but behaving in the same way”. Emulator, virtual machine, same thing.
 
@@ -26,13 +26,9 @@ It may sound complicated, but emulators are actually fairly easy to write, once 
 
 This CPU is called the **R8**, and to emulate it, you'll be writing the necessary Go code to implement the R8's **instruction set**: the commands it understands.
 
-The first thing the emulator needs is a properly-initialised CPU, ready to work. So there's a `r8.NewCPU()` function that returns a CPU in its default initial state, which is specified by a test.
+The emulator lives in the `cpu/` package.
 
-The test is in the file [`r8_test.go`](r8_test.go), and the `NewCPU` function is already implemented in the [`r8.go`](r8.go) file, so your first challenge is a straightforward one:
-
-**GOAL:** Run the test and make sure it passes.
-
-That's a great start! For the next challenge, read the tutorial:
+For the next challenge, read the tutorial:
 
 * [Welcome to the machine: emulating a CPU](https://bitfieldconsulting.com/posts/welcome-to-machine)
 
@@ -40,7 +36,7 @@ That's a great start! For the next challenge, read the tutorial:
 
 [![CI](https://github.com/jgrecu/go-r8/actions/workflows/ci.yml/badge.svg)](https://github.com/jgrecu/go-r8/actions/workflows/ci.yml)
 
-The repository has the `r8` emulator package plus three commands for working with R8 programs. The CPU and its assembly language are specified in the R8 Programmer's Manual; this emulator implements a subset of it so far.
+The repository has three packages: asm (text → bytes), disasm (bytes → text), and cpu (runs bytes), plus three commands for working with R8 programs. The CPU and its assembly language are specified in the R8 Programmer's Manual; this emulator implements a subset of it so far.
 
 ### Instruction set
 
@@ -48,17 +44,27 @@ The repository has the `r8` emulator package plus three commands for working wit
 | -------- | ------ | -------------------- | ----------------------------------- |
 | `halt`   | `0x00` |                      | stop execution                      |
 | `nop`    | `0x01` |                      | do nothing                          |
-| `ld R, N` | `0x10` | byte                 | load the byte N into register R     |
-| `inc R`  | `0x30` |                      | increment register R                |
-| `dec R`  | `0x40` |                      | decrement register R                |
+| `ld R, N` | `0x10`–`0x17` | byte         | load the byte N into register R     |
+| `ld RR, NN` | `0x18`–`0x1B` | word       | load the word NN into pair RR       |
+| `ld sp, NN` | `0x1C` | word               | load the word NN into sp            |
+| `inc R`  | `0x30`–`0x37` |                | increment register R                |
+| `inc RR` | `0x38`–`0x3B` |                | increment pair RR                   |
+| `inc sp` | `0x3C` |                      | increment sp                        |
+| `dec R`  | `0x40`–`0x47` |                | decrement register R                |
+| `dec RR` | `0x48`–`0x4B` |                | decrement pair RR                   |
+| `dec sp` | `0x4C` |                      | decrement sp                        |
 | `bra`    | `0xF0` | signed byte or label | branch always                       |
-| `beq`    | `0xF1` | signed byte or label | branch if A is zero                 |
-| `bne`    | `0xF2` | signed byte or label | branch if A is not zero             |
+| `beq`    | `0xF1` | signed byte or label | branch if Z is set                  |
+| `bne`    | `0xF2` | signed byte or label | branch if Z is clear                |
+| `bcs`    | `0xF3` | signed byte or label | branch if C is set                  |
+| `bcc`    | `0xF4` | signed byte or label | branch if C is clear                |
+| `bmi`    | `0xF5` | signed byte or label | branch if N is set                  |
+| `bpl`    | `0xF6` | signed byte or label | branch if N is clear                |
 | `jmp`    | `0xF7` | address or label     | jump to the 16-bit address          |
 
 Branch offsets count from the start of the next instruction.
 
-R is a register. Only `a`, the accumulator (register ID `0x0`), exists so far. As in the manual, `ld`, `inc` and `dec` put the register ID in the opcode's low nibble, so the opcodes shown are for `a`.
+R is a register (a–h). RR is a register pair (ab, cd, ef, gh). As in the manual, `ld`, `inc` and `dec` put the register ID in the opcode's low nibble.
 
 ### Assembly syntax
 
@@ -70,11 +76,11 @@ loop:   dec a        ; decrement A
 ```
 
 * Text after `;` is a comment.
-* Mnemonics and register names are case-insensitive. Whitespace only separates tokens, and commas separate operands with or without spaces.
+* Whitespace only separates tokens, and commas separate operands with or without spaces.
 * As in the R8 manual, numbers must be `0x`-prefixed hex (`0x0A`). A raw branch offset is a two's complement byte, so `0xFD` means -3.
 * `name:` defines a label at the address of the next instruction. Addresses start at 0. Label names are case-sensitive.
 * A branch that names a label assembles to that label's offset. A `jmp` that names one assembles to its address.
-* Each error message starts with the line number, for example `line 3: bne: bad operand "lop": undefined label`.
+* Each error message starts with the line number, for example `line 3: bne: unknown label "lop"`.
 
 ### Commands
 
@@ -89,26 +95,26 @@ go run ./cmd/disassembler [-o program.src] program.bin
 go run ./cmd/monitor program.bin
 ```
 
-For example, the countdown loop above is in [`program.asm`](program.asm): assemble, disassemble and step through it with the commands as shown. In the disassembler's output, the label shows up as the raw offset with its signed value in a comment: `bne 0xFD ; bne -3`. The generated `*.bin` and `*.src` files are gitignored.
+For example, the countdown loop above is in [`program.asm`](program.asm): assemble, disassemble and step through it with the commands as shown. In the disassembler's output, the label shows up as the raw offset: `bne 0xFD`. The generated `*.bin` and `*.src` files are gitignored.
 
 ### Library
 
 ```go
-program, err := r8.Assemble("ld a, 0x03\nloop: dec a\nbne loop\nhalt")
+program, err := asm.Assemble("ld a, 0x03\nloop: dec a\nbne loop\nhalt")
 if err != nil {
 	log.Fatal(err)
 }
-cpu := r8.NewCPU()
-if err := cpu.LoadProgram(program, 0); err != nil {
+var c cpu.CPU
+if err := c.LoadProgram(program, 0); err != nil {
 	log.Fatal(err)
 }
-if err := cpu.RunN(1000); err != nil { // ErrStepLimit if it never halts
+if err := c.RunN(1000); err != nil { // cpu.ErrStepLimit if it never halts
 	log.Fatal(err)
 }
-fmt.Println(cpu.R[r8.A]) // 0
+fmt.Println(c.R[0]) // a = 0
 ```
 
-`Step` runs one instruction, `Run` runs until `halt`, and `Disassemble` converts machine code back into source. See the package docs (`go doc -all .`) for details.
+`Step` runs one instruction, `Run` runs until `halt`, and `disasm.Disassemble` converts machine code back into source. See the package docs (`go doc -all ./cpu`) for details.
 
 ### Development
 
