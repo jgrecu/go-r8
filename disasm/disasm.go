@@ -78,6 +78,12 @@ func Decode(src []byte) (string, int, error) {
 		if err != nil {
 			return "", 0, err
 		}
+
+		spec := src[1]
+		if is8(spec>>4) != is8(spec&0x0F) {
+			return "", 0, fmt.Errorf("ld R1, R2: mixed sizes in spec byte 0x%02X", spec)
+		}
+
 		return fmt.Sprintf("ld %s, %s", to, from), 2, nil
 	case 0x1D: // ld R, (RR)
 		if len(src) < 2 {

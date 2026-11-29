@@ -27,3 +27,6 @@ func pairName(b byte) (string, error) {
 	}
 	return RegName[b], nil
 }
+
+// is8 reports whether id is an 8-bit register, a–h.
+func is8(id byte) bool { return id <= 0x7 }
