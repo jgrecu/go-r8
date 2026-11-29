@@ -467,6 +467,51 @@ func TestSetZN16(t *testing.T) {
 	}
 }
 
+func TestFlag(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		ps   byte
+		f    byte
+		want bool
+	}{
+		{"C is in {N, C}", FlagN | FlagC, FlagC, true},
+		{"Z is not in {N, C}", FlagN | FlagC, FlagZ, false},
+		{"Z is not in { }", 0, FlagZ, false},
+	}
+	for _, tt := range tests {
+		var c CPU
+		c.PS = tt.ps
+		if got := c.flag(tt.f); got != tt.want {
+			t.Errorf("%s: flag = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestSetFlag(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		ps   byte
+		f    byte
+		on   bool
+		want byte
+	}{
+		{"add Z to {C}", FlagC, FlagZ, true, FlagZ | FlagC},
+		{"add Z to {Z}: no change", FlagZ, FlagZ, true, FlagZ},
+		{"remove N from {N, C}", FlagN | FlagC, FlagN, false, FlagC},
+		{"remove Z from {C}: Z isn't there", FlagC, FlagZ, false, FlagC},
+	}
+	for _, tt := range tests {
+		var c CPU
+		c.PS = tt.ps
+		c.setFlag(tt.f, tt.on)
+		if c.PS != tt.want {
+			t.Errorf("%s: PS = %08b, want %08b", tt.name, c.PS, tt.want)
+		}
+	}
+}
+
 func TestStep16BitFlags(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -763,5 +808,133 @@ func TestStepIllegalInstruction(t *testing.T) {
 	}
 	if c.PC != 0x0300 {
 		t.Errorf("c.PC = 0x%04X, want unchanged 0x0300", c.PC)
+	}
+}
+
+func TestStepLdR1R2(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		spec   byte
+		src    byte // source register ID
+		val    byte // value in the source before the step
+		dst    byte // target register ID
+		wantPS byte
+	}{
+		{"ld a, b: bit 7 sets N", 0x10, 1, 0x80, 0, FlagN | FlagC},
+		{"ld h, a: zero sets Z", 0x07, 0, 0x00, 7, FlagZ | FlagC},
+		{"ld c, f: positive clears Z and N", 0x52, 5, 0x2A, 2, FlagC},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = 0x1E
+			c.Memory[1] = tt.spec
+			c.R[tt.dst] = 0x55 // old value: must be replaced
+			c.R[tt.src] = tt.val
+			c.PS = FlagZ | FlagN | FlagC // old flags: Z and N replaced, C must survive
+			if err := c.Step(); err != nil {
+				t.Fatal(err)
+			}
+			if c.R[tt.dst] != tt.val {
+				t.Errorf("R[%d] = 0x%02X, want 0x%02X", tt.dst, c.R[tt.dst], tt.val)
+			}
+			if c.R[tt.src] != tt.val {
+				t.Errorf("source R[%d] = 0x%02X, want 0x%02X unchanged", tt.src, c.R[tt.src], tt.val)
+			}
+			if c.PS != tt.wantPS {
+				t.Errorf("PS = %08b, want %08b", c.PS, tt.wantPS)
+			}
+			if c.PC != 0x0002 {
+				t.Errorf("PC = 0x%04X, want 0x0002", c.PC)
+			}
+		})
+	}
+}
+
+func TestStepLdR1R2Pairs(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		spec   byte
+		src    byte   // source pair ID
+		dst    byte   // target pair ID
+		val    uint16 // value in the source before the step
+		wantPS byte
+	}{
+		{"ld cd, ef: 0xFFFF sets N", 0xA9, 0xA, 0x9, 0xFFFF, FlagN | FlagC},
+		{"ld ab, gh: zero sets Z", 0xB8, 0xB, 0x8, 0x0000, FlagZ | FlagC},
+		{"ld gh, ab: positive clears Z and N", 0x8B, 0x8, 0xB, 0x1234, FlagC},
+		{"ld ef, cd: 0x8000 sets N", 0x9A, 0x9, 0xA, 0x8000, FlagN | FlagC},
+		{"ld cd, sp: sp as source (our choice)", 0xC9, 0xC, 0x9, 0x8000, FlagN | FlagC},
+		{"ld sp, cd: sp as target (our choice)", 0x9C, 0x9, 0xC, 0x0000, FlagZ | FlagC},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = 0x1E
+			c.Memory[1] = tt.spec
+			c.setReg16(tt.dst, 0x5555) // old value: must be replaced
+			c.setReg16(tt.src, tt.val)
+			c.PS = FlagZ | FlagN | FlagC // Z and N replaced, C must survive
+			if err := c.Step(); err != nil {
+				t.Fatal(err)
+			}
+			if got := c.reg16(tt.dst); got != tt.val {
+				t.Errorf("target pair = 0x%04X, want 0x%04X", got, tt.val)
+			}
+			if got := c.reg16(tt.src); got != tt.val {
+				t.Errorf("source pair = 0x%04X, want 0x%04X unchanged", got, tt.val)
+			}
+			if c.PS != tt.wantPS {
+				t.Errorf("PS = %08b, want %08b", c.PS, tt.wantPS)
+			}
+			if c.PC != 0x0002 {
+				t.Errorf("PC = 0x%04X, want 0x0002", c.PC)
+			}
+		})
+	}
+}
+
+func TestStepLdR1R2Illegal(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		spec byte
+	}{
+		{"ld a, cd: pair into 8-bit (manual's example)", 0x90},
+		{"ld cd, a: 8-bit into pair", 0x09},
+		{"ld a, ab: 8 is the first pair, not an 8-bit register", 0x80},
+		{"ld a, sp: 16-bit into 8-bit", 0xC0},
+		{"source D is undefined", 0xD0},
+		{"target F is undefined", 0x0F},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = 0x1E
+			c.Memory[1] = tt.spec
+			c.R = [8]byte{0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88}
+			c.PS = FlagN | FlagC
+			before := c.R
+
+			err := c.Step()
+			e, ok := errors.AsType[*IllegalInstructionError](err)
+			if !ok {
+				t.Fatalf("want *IllegalInstructionError, got %v", err)
+			}
+			if e.Opcode != 0x1E || e.PC != 0x0000 {
+				t.Errorf("error = {Opcode: 0x%02X, PC: 0x%04X}, want {0x1E, 0x0000}", e.Opcode, e.PC)
+			}
+			if c.PC != 0x0000 {
+				t.Errorf("PC = 0x%04X, want 0x0000 (unchanged)", c.PC)
+			}
+			if c.R != before {
+				t.Errorf("registers = % X, want % X (unchanged)", c.R, before)
+			}
+			if c.PS != FlagN|FlagC {
+				t.Errorf("PS = %08b, want %08b (unchanged)", c.PS, FlagN|FlagC)
+			}
+		})
 	}
 }

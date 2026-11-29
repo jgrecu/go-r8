@@ -26,6 +26,7 @@ import (
 // F5     | bmi D     | 2  | branch if N set; flags untouched | yes
 // F6     | bpl D     | 2  | branch if N clear; flags untouched | yes
 // other  | illegal   | -  | return *IllegalInstructionError{op, PC}; PC unchanged (stands in for the manual's trap: our choice) | yes
+// 1E     | ld R1, R2 | 2  | spec: source = left digit, target = right digit; both a–h: copy byte, setZN; both 16-bit (ab–gh, or sp: our choice): copy, setZN16; anything else (mixed sizes, D–F) → IllegalInstructionError, PC unchanged | yes
 
 // Flag bits in PS.
 const (
@@ -63,44 +64,44 @@ func (c *CPU) Step() error {
 
 	op := c.Memory[c.PC]
 	switch op {
-	case 0x01:
+	case 0x01: // nop
 		c.PC++
-	case 0x00:
+	case 0x00: // halt
 		c.PC++
 		c.Halted = true
-	case 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17:
+	case 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17: // ld R, N
 		c.R[op-0x10] = c.Memory[c.PC+1]
 		c.setZN(c.R[op-0x10])
 		c.PC += 2
-	case 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37:
+	case 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37: // inc R
 		c.R[op-0x30]++
 		c.setZN(c.R[op-0x30])
 		c.PC++
-	case 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47:
+	case 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47: // dec R
 		c.R[op-0x40]--
 		c.setZN(c.R[op-0x40])
 		c.PC++
-	case 0x38, 0x39, 0x3A, 0x3B:
+	case 0x38, 0x39, 0x3A, 0x3B: // inc RR
 		v := c.pair(op-0x30) + 1
 		c.setPair(op-0x30, v)
 		c.setZN16(v)
 		c.PC++
-	case 0x48, 0x49, 0x4A, 0x4B:
+	case 0x48, 0x49, 0x4A, 0x4B: // dec RR
 		v := c.pair(op-0x40) - 1
 		c.setPair(op-0x40, v)
 		c.setZN16(v)
 		c.PC++
-	case 0x18, 0x19, 0x1A, 0x1B:
+	case 0x18, 0x19, 0x1A, 0x1B: // ld RR, NN
 		v := c.word(c.PC + 1)
 		c.setPair(op-0x10, v)
 		c.setZN16(v)
 		c.PC += 3
-	case 0x1C:
+	case 0x1C: // ld sp, NN
 		v := c.word(c.PC + 1)
 		c.SP = v
 		c.setZN16(v)
 		c.PC += 3
-	case 0x3C:
+	case 0x3C: // inc sp
 		c.SP++
 		c.setZN16(c.SP)
 		c.PC++
@@ -112,18 +113,33 @@ func (c *CPU) Step() error {
 		c.PC = c.word(c.PC + 1)
 	case 0xF0: // bra
 		c.branch(true)
-	case 0xF1: // beq
-		c.branch(c.PS&FlagZ != 0)
-	case 0xF2: // bne
-		c.branch(c.PS&FlagZ == 0)
-	case 0xF3: // bcs
-		c.branch(c.PS&FlagC != 0)
-	case 0xF4: // bcc
-		c.branch(c.PS&FlagC == 0)
-	case 0xF5: // bmi
-		c.branch(c.PS&FlagN != 0)
-	case 0xF6: // bpl
-		c.branch(c.PS&FlagN == 0)
+	case 0xF1: // beq: Z on
+		c.branch(c.flag(FlagZ))
+	case 0xF2: // bne: Z off
+		c.branch(!c.flag(FlagZ))
+	case 0xF3: // bcs: C on
+		c.branch(c.flag(FlagC))
+	case 0xF4: // bcc: C off
+		c.branch(!c.flag(FlagC))
+	case 0xF5: // bmi: N on
+		c.branch(c.flag(FlagN))
+	case 0xF6: // bpl: N off
+		c.branch(!c.flag(FlagN))
+	case 0x1E: // ld R1, R2
+		spec := c.Memory[c.PC+1]
+		src, dst := spec>>4, spec&0x0F
+		switch {
+		case is8(src) && is8(dst):
+			c.R[dst] = c.R[src]
+			c.setZN(c.R[dst])
+		case is16(src) && is16(dst):
+			v := c.reg16(src)
+			c.setReg16(dst, v)
+			c.setZN16(v)
+		default: // mixed sizes, D–F
+			return &IllegalInstructionError{Opcode: op, PC: c.PC}
+		}
+		c.PC += 2
 	default:
 		return &IllegalInstructionError{Opcode: op, PC: c.PC}
 	}
@@ -160,26 +176,32 @@ func (c *CPU) RunN(max int) error {
 }
 
 // setZN sets Z and N from a result, leaving the other flags alone.
+// Z: the result is zero. N: bit 7 is on, which for a byte means v >= 0x80.
 func (c *CPU) setZN(v byte) {
-	c.PS &^= FlagZ | FlagN // clear Z and N first
-	if v == 0 {
-		c.PS |= FlagZ // turn Z on
-	}
-	if v&FlagN != 0 {
-		c.PS |= FlagN // bit 7 of v is on, so turn N on
-	}
+	c.setFlag(FlagZ, v == 0)
+	c.setFlag(FlagN, v >= 0x80)
 }
 
 // setZN16 sets Z and N from a 16-bit result, leaving the other flags alone.
-// Z: v == 0. N: bit 15. The manual only defines N for bit 7, so bit 15 is
-// our choice for 16-bit results.
+// Z: v == 0. N: bit 15, which means v >= 0x8000. The manual only defines N
+// for bit 7, so bit 15 is our choice for 16-bit results.
 func (c *CPU) setZN16(v uint16) {
-	c.PS &^= FlagZ | FlagN
-	if v == 0 {
-		c.PS |= FlagZ
-	}
-	if v&0x8000 != 0 {
-		c.PS |= FlagN
+	c.setFlag(FlagZ, v == 0)
+	c.setFlag(FlagN, v >= 0x8000)
+}
+
+// flag reports whether flag f is on in PS.
+func (c *CPU) flag(f byte) bool {
+	return c.PS&f != 0
+}
+
+// setFlag turns flag f on (on == true) or off (on == false).
+// Every other flag is left alone.
+func (c *CPU) setFlag(f byte, on bool) {
+	if on {
+		c.PS |= f // add f
+	} else {
+		c.PS &^= f // remove f
 	}
 }
 
@@ -195,6 +217,32 @@ func (c *CPU) setPair(id byte, v uint16) {
 	hi := (id - 8) * 2
 	c.R[hi] = byte(v >> 8) // high byte
 	c.R[hi+1] = byte(v)    // low byte
+}
+
+// is8 reports whether id is an 8-bit register, a–h.
+func is8(id byte) bool { return id <= 0x7 }
+
+// isPair reports whether id is a register pair, ab–gh.
+func isPair(id byte) bool { return id >= 0x8 && id <= 0xB }
+
+// is16 reports whether id is a 16-bit register: a pair ab–gh, or sp.
+func is16(id byte) bool { return isPair(id) || id == 0xC }
+
+// reg16 returns the value of 16-bit register id (a pair or sp).
+func (c *CPU) reg16(id byte) uint16 {
+	if id == 0xC {
+		return c.SP
+	}
+	return c.pair(id)
+}
+
+// setReg16 stores v into 16-bit register id (a pair or sp).
+func (c *CPU) setReg16(id byte, v uint16) {
+	if id == 0xC {
+		c.SP = v
+		return
+	}
+	c.setPair(id, v)
 }
 
 // word reads a 16-bit value at addr, low byte first.
