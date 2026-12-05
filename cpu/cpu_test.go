@@ -938,3 +938,96 @@ func TestStepLdR1R2Illegal(t *testing.T) {
 		})
 	}
 }
+
+func TestStepLdRInd(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		spec   byte
+		ptr    byte   // pointer register ID (pair or sp)
+		addr   uint16 // address held in the pointer
+		val    byte   // byte in memory at addr
+		dst    byte   // target register ID, a–h
+		wantPS byte
+	}{
+		{"ld a, (cd)", 0x90, 0x9, 0xC000, 0x42, 0x0, FlagC},
+		{"ld h, (ab): 0x80 sets N", 0x87, 0x8, 0x1234, 0x80, 0x7, FlagN | FlagC},
+		{"ld c, (gh): last byte of memory", 0xB2, 0xB, 0xFFFF, 0x3C, 0x2, FlagC},
+		{"ld d, (ef): zero sets Z", 0xA3, 0xA, 0x8000, 0x00, 0x3, FlagZ | FlagC},
+		{"ld b, (sp): sp as pointer (our choice)", 0xC1, 0xC, 0x0200, 0x07, 0x1, FlagC},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = 0x1D
+			c.Memory[1] = tt.spec
+			c.Memory[tt.addr] = tt.val
+			c.setReg16(tt.ptr, tt.addr)
+			c.R[tt.dst] = 0x55           // old value: must be replaced
+			c.PS = FlagZ | FlagN | FlagC // Z and N replaced, C must survive
+			if err := c.Step(); err != nil {
+				t.Fatal(err)
+			}
+			if got := c.R[tt.dst]; got != tt.val {
+				t.Errorf("target = 0x%02X, want 0x%02X", got, tt.val)
+			}
+			if got := c.reg16(tt.ptr); got != tt.addr {
+				t.Errorf("pointer = 0x%04X, want 0x%04X unchanged", got, tt.addr)
+			}
+			if got := c.Memory[tt.addr]; got != tt.val {
+				t.Errorf("Memory[0x%04X] = 0x%02X, want 0x%02X unchanged", tt.addr, got, tt.val)
+			}
+			if c.PS != tt.wantPS {
+				t.Errorf("PS = %08b, want %08b", c.PS, tt.wantPS)
+			}
+			if c.PC != 0x0002 {
+				t.Errorf("PC = 0x%04X, want 0x0002", c.PC)
+			}
+		})
+	}
+}
+
+func TestStepLdRIndIllegal(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		spec byte
+	}{
+		{"ld ab, (cd): 16-bit target (manual's example)", 0x98},
+		{"ld a, (c): 8-bit pointer", 0x20},
+		{"ld sp, (cd): sp as target", 0x93},
+		{"pointer E is undefined", 0xE0},
+		{"target F is undefined", 0x9F},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = 0x1D
+			c.Memory[1] = tt.spec
+			c.R = [8]byte{0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88}
+			c.PS = FlagN | FlagC
+			before := c.R
+
+			err := c.Step()
+			e, ok := errors.AsType[*IllegalInstructionError](err)
+			if !ok {
+				t.Fatalf("want *IllegalInstructionError, got %v", err)
+			}
+			if e.Opcode != 0x1D || e.PC != 0x0000 {
+				t.Errorf("error = {Opcode: 0x%02X, PC: 0x%04X}, want {0x1D, 0x0000}", e.Opcode, e.PC)
+			}
+			if c.PC != 0x0000 {
+				t.Errorf("PC = 0x%04X, want 0x0000 (unchanged)", c.PC)
+			}
+			if c.R != before {
+				t.Errorf("registers = % X, want % X (unchanged)", c.R, before)
+			}
+			if c.SP != 0 {
+				t.Errorf("SP = 0x%04X, want 0x0000 (unchanged)", c.SP)
+			}
+			if c.PS != FlagN|FlagC {
+				t.Errorf("PS = %08b, want %08b (unchanged)", c.PS, FlagN|FlagC)
+			}
+		})
+	}
+}
