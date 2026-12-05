@@ -995,7 +995,7 @@ func TestStepLdRIndIllegal(t *testing.T) {
 	}{
 		{"ld ab, (cd): 16-bit target (manual's example)", 0x98},
 		{"ld a, (c): 8-bit pointer", 0x20},
-		{"ld sp, (cd): sp as target", 0x93},
+		{"ld sp, (cd): sp as target", 0x35},
 		{"pointer E is undefined", 0xE0},
 		{"target F is undefined", 0x9F},
 	}
