@@ -28,6 +28,7 @@ import (
 // other  | illegal   | -  | return *IllegalInstructionError{op, PC}; PC unchanged (stands in for the manual's trap: our choice) | yes
 // 1E     | ld R1, R2 | 2  | spec: source = left digit, target = right digit; both a–h: copy byte, setZN; both 16-bit (ab–gh, or sp: our choice): copy, setZN16; anything else (mixed sizes, D–F) → IllegalInstructionError, PC unchanged | yes
 // 1D     | ld R, (RR) | 2 | spec: left = pointer (ab–gh, or sp: our choice), right = target a–h; R = Memory[pointer]; set Z, N; C untouched; anything else → IllegalInstructionError, PC unchanged | yes
+// 28     | ld (RR), R | 2 | spec: left = source a–h, right = pointer (ab–gh, or sp: our choice); Memory[pointer] = R; flags untouched; anything else → IllegalInstructionError, PC unchanged | yes
 
 // Flag bits in PS.
 const (
@@ -149,6 +150,16 @@ func (c *CPU) Step() error {
 			c.R[dst] = c.Memory[c.reg16(src)] // the byte AT the address in src
 			c.setZN(c.R[dst])
 		default: // 8-bit pointer, 16-bit target, D–F
+			return &IllegalInstructionError{Opcode: op, PC: c.PC}
+		}
+		c.PC += 2
+	case 0x28: // ld (RR), R
+		spec := c.Memory[c.PC+1]
+		src, dst := spec>>4, spec&0x0F
+		switch {
+		case is8(src) && is16(dst):
+			c.Memory[c.reg16(dst)] = c.R[src] // write AT the address in dst
+		default: // 16-bit source, 8-bit pointer, D–F
 			return &IllegalInstructionError{Opcode: op, PC: c.PC}
 		}
 		c.PC += 2

@@ -1031,3 +1031,97 @@ func TestStepLdRIndIllegal(t *testing.T) {
 		})
 	}
 }
+
+func TestStepStRInd(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		spec byte
+		src  byte   // register being stored, a–h
+		ptr  byte   // pointer register ID (pair or sp)
+		addr uint16 // address held in the pointer
+		val  byte   // value in src
+	}{
+		{"ld (cd), a", 0x09, 0x0, 0x9, 0xC000, 0x42},
+		{"ld (gh), b: last byte of memory", 0x1B, 0x1, 0xB, 0xFFFF, 0x80},
+		{"ld (ef), h", 0x7A, 0x7, 0xA, 0x1234, 0x99},
+		{"ld (sp), d: sp as pointer (our choice)", 0x3C, 0x3, 0xC, 0x0200, 0x00},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = 0x28
+			c.Memory[1] = tt.spec
+			c.Memory[tt.addr] = 0x55 // old value: must be replaced
+			c.R[tt.src] = tt.val
+			c.setReg16(tt.ptr, tt.addr)
+			c.PS = FlagZ | FlagN | FlagC // a store must leave all three alone
+			if err := c.Step(); err != nil {
+				t.Fatal(err)
+			}
+			if got := c.Memory[tt.addr]; got != tt.val {
+				t.Errorf("Memory[0x%04X] = 0x%02X, want 0x%02X", tt.addr, got, tt.val)
+			}
+			if got := c.R[tt.src]; got != tt.val {
+				t.Errorf("source = 0x%02X, want 0x%02X unchanged", got, tt.val)
+			}
+			if got := c.reg16(tt.ptr); got != tt.addr {
+				t.Errorf("pointer = 0x%04X, want 0x%04X unchanged", got, tt.addr)
+			}
+			if c.PS != FlagZ|FlagN|FlagC {
+				t.Errorf("PS = %08b, want %08b unchanged", c.PS, FlagZ|FlagN|FlagC)
+			}
+			if c.PC != 0x0002 {
+				t.Errorf("PC = 0x%04X, want 0x0002", c.PC)
+			}
+		})
+	}
+}
+
+func TestStepStRIndIllegal(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		spec byte
+	}{
+		{"ld (cd), ab: 16-bit source (manual's example)", 0x89},
+		{"ld (c), a: 8-bit pointer", 0x02},
+		{"ld (cd), sp: sp as source", 0xC9},
+		{"source D is undefined", 0xD9},
+		{"pointer F is undefined", 0x0F},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = 0x28
+			c.Memory[1] = tt.spec
+			c.R = [8]byte{0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88}
+			c.PS = FlagN | FlagC
+			before := c.R
+
+			err := c.Step()
+			e, ok := errors.AsType[*IllegalInstructionError](err)
+			if !ok {
+				t.Fatalf("want *IllegalInstructionError, got %v", err)
+			}
+			if e.Opcode != 0x28 || e.PC != 0x0000 {
+				t.Errorf("error = {Opcode: 0x%02X, PC: 0x%04X}, want {0x28, 0x0000}", e.Opcode, e.PC)
+			}
+			if c.PC != 0x0000 {
+				t.Errorf("PC = 0x%04X, want 0x0000 (unchanged)", c.PC)
+			}
+			if c.R != before {
+				t.Errorf("registers = % X, want % X (unchanged)", c.R, before)
+			}
+			if c.PS != FlagN|FlagC {
+				t.Errorf("PS = %08b, want %08b (unchanged)", c.PS, FlagN|FlagC)
+			}
+			for i, b := range c.Memory[2:] {
+				if b != 0 {
+					t.Errorf("Memory[0x%04X] = 0x%02X, want 0x00: a trap must not store anything", i+2, b)
+					break
+				}
+			}
+		})
+	}
+}
