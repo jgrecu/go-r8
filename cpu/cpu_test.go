@@ -1125,3 +1125,50 @@ func TestStepStRIndIllegal(t *testing.T) {
 		})
 	}
 }
+
+func TestStepLdRIdx(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		spec   byte
+		off    byte   // the third byte
+		ptr    byte   // pointer register ID (pair or sp)
+		base   uint16 // value in the pointer
+		addr   uint16 // base + off, worked out by hand
+		val    byte   // byte in memory at addr
+		dst    byte   // target register ID, a–h
+		wantPS byte
+	}{
+		{"ld b, (cd+0x02): manual example, carry into high byte", 0x91, 0x02, 0x9, 0xBFFF, 0xC001, 0xAA, 0x1, FlagN | FlagC},
+		{"ld a, (sp+0x01): sp as pointer, zero sets Z", 0xC0, 0x01, 0xC, 0xC000, 0xC001, 0x00, 0x0, FlagZ | FlagC},
+		{"ld c, (gh+0x05): wraps to 0x0004 (our choice)", 0xB2, 0x05, 0xB, 0xFFFF, 0x0004, 0x3C, 0x2, FlagC},
+		{"ld d, (ef+0xFF): 0xFF means +255, not -1 (our choice)", 0xA3, 0xFF, 0xA, 0x1000, 0x10FF, 0x7F, 0x3, FlagC},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = 0x1F
+			c.Memory[1] = tt.spec
+			c.Memory[2] = tt.off
+			c.Memory[tt.addr] = tt.val
+			c.setReg16(tt.ptr, tt.base)
+			c.R[tt.dst] = 0x55           // old value: must be replaced
+			c.PS = FlagZ | FlagN | FlagC // Z and N replaced, C must survive
+			if err := c.Step(); err != nil {
+				t.Fatal(err)
+			}
+			if got := c.R[tt.dst]; got != tt.val {
+				t.Errorf("target = 0x%02X, want 0x%02X (from address 0x%04X)", got, tt.val, tt.addr)
+			}
+			if got := c.reg16(tt.ptr); got != tt.base {
+				t.Errorf("pointer = 0x%04X, want 0x%04X unchanged", got, tt.base)
+			}
+			if c.PS != tt.wantPS {
+				t.Errorf("PS = %08b, want %08b", c.PS, tt.wantPS)
+			}
+			if c.PC != 0x0003 {
+				t.Errorf("PC = 0x%04X, want 0x0003", c.PC)
+			}
+		})
+	}
+}

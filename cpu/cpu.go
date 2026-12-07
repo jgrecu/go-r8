@@ -29,6 +29,7 @@ import (
 // 1E     | ld R1, R2 | 2  | spec: source = left digit, target = right digit; both a–h: copy byte, setZN; both 16-bit (ab–gh, or sp: our choice): copy, setZN16; anything else (mixed sizes, D–F) → IllegalInstructionError, PC unchanged | yes
 // 1D     | ld R, (RR) | 2 | spec: left = pointer (ab–gh, or sp: our choice), right = target a–h; R = Memory[pointer]; set Z, N; C untouched; anything else → IllegalInstructionError, PC unchanged | yes
 // 28     | ld (RR), R | 2 | spec: left = source a–h, right = pointer (ab–gh, or sp: our choice); Memory[pointer] = R; flags untouched; anything else → IllegalInstructionError, PC unchanged | yes
+// 1F     | ld R, (RR+N) | 3 | spec as 1D; byte 2 = offset N, unsigned 0–255 (our choice); R = Memory[pointer+N], address wraps past FFFF (our choice); set Z, N; C untouched; anything else → IllegalInstructionError, PC unchanged | yes
 
 // Flag bits in PS.
 const (
@@ -163,6 +164,19 @@ func (c *CPU) Step() error {
 			return &IllegalInstructionError{Opcode: op, PC: c.PC}
 		}
 		c.PC += 2
+	case 0x1F: // ld R, (RR+N)
+		spec := c.Memory[c.PC+1]
+		off := c.Memory[c.PC+2]
+		src, dst := spec>>4, spec&0x0F
+		switch {
+		case is16(src) && is8(dst):
+			addr := c.reg16(src) + uint16(off) // unsigned offset; wraps past FFFF
+			c.R[dst] = c.Memory[addr]
+			c.setZN(c.R[dst])
+		default: // 8-bit pointer, 16-bit target, D–F
+			return &IllegalInstructionError{Opcode: op, PC: c.PC}
+		}
+		c.PC += 3
 	default:
 		return &IllegalInstructionError{Opcode: op, PC: c.PC}
 	}
