@@ -1172,3 +1172,49 @@ func TestStepLdRIdx(t *testing.T) {
 		})
 	}
 }
+
+func TestStepLdRIdxIllegal(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		spec byte
+	}{
+		{"ld ab, (cd+0x01): 16-bit target", 0x98},
+		{"ld a, (c+0x01): 8-bit pointer", 0x20},
+		{"ld sp, (cd+0x01): sp as target", 0x9C},
+		{"pointer E is undefined", 0xE0},
+		{"target F is undefined", 0x9F},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = 0x1F
+			c.Memory[1] = tt.spec
+			c.Memory[2] = 0x01 // offset: has nothing to do with the trap
+			c.R = [8]byte{0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88}
+			c.PS = FlagN | FlagC
+			before := c.R
+
+			err := c.Step()
+			e, ok := errors.AsType[*IllegalInstructionError](err)
+			if !ok {
+				t.Fatalf("want *IllegalInstructionError, got %v", err)
+			}
+			if e.Opcode != 0x1F || e.PC != 0x0000 {
+				t.Errorf("error = {Opcode: 0x%02X, PC: 0x%04X}, want {0x1F, 0x0000}", e.Opcode, e.PC)
+			}
+			if c.PC != 0x0000 {
+				t.Errorf("PC = 0x%04X, want 0x0000 (unchanged)", c.PC)
+			}
+			if c.R != before {
+				t.Errorf("registers = % X, want % X (unchanged)", c.R, before)
+			}
+			if c.SP != 0 {
+				t.Errorf("SP = 0x%04X, want 0x0000 (unchanged)", c.SP)
+			}
+			if c.PS != FlagN|FlagC {
+				t.Errorf("PS = %08b, want %08b (unchanged)", c.PS, FlagN|FlagC)
+			}
+		})
+	}
+}
