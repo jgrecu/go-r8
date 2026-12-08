@@ -184,7 +184,7 @@ func (c *CPU) Step() error {
 			return &IllegalInstructionError{Opcode: op, PC: c.PC}
 		}
 		c.PC += 3
-	case 0x2f: // ld (RR+N), R
+	case 0x2F: // ld (RR+N), R
 		spec := c.Memory[c.PC+1]
 		off := c.Memory[c.PC+2]
 		src, dst := spec>>4, spec&0x0F
