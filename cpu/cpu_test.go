@@ -1316,3 +1316,46 @@ func TestStepStRIdxIllegal(t *testing.T) {
 		})
 	}
 }
+
+func TestStepStAbs(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		op     byte
+		lo, hi byte   // address bytes, low first
+		addr   uint16 // the same address, written out by hand
+		src    byte   // register ID being stored
+		val    byte
+	}{
+		{"ld 0x1234, a", 0x20, 0x34, 0x12, 0x1234, 0x0, 0x42},
+		{"ld 0x00FF, b: high byte zero", 0x21, 0xFF, 0x00, 0x00FF, 0x1, 0x80},
+		{"ld 0xC000, d", 0x23, 0x00, 0xC0, 0xC000, 0x3, 0x00},
+		{"ld 0xFFFF, h: last byte of memory", 0x27, 0xFF, 0xFF, 0xFFFF, 0x7, 0x3C},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = tt.op
+			c.Memory[1] = tt.lo
+			c.Memory[2] = tt.hi
+			c.Memory[tt.addr] = 0x55 // old value: must be replaced
+			c.R[tt.src] = tt.val
+			c.PS = FlagZ | FlagN | FlagC // a store must leave all three alone
+			if err := c.Step(); err != nil {
+				t.Fatal(err)
+			}
+			if got := c.Memory[tt.addr]; got != tt.val {
+				t.Errorf("Memory[0x%04X] = 0x%02X, want 0x%02X", tt.addr, got, tt.val)
+			}
+			if got := c.R[tt.src]; got != tt.val {
+				t.Errorf("source = 0x%02X, want 0x%02X unchanged", got, tt.val)
+			}
+			if c.PS != FlagZ|FlagN|FlagC {
+				t.Errorf("PS = %08b, want %08b unchanged", c.PS, FlagZ|FlagN|FlagC)
+			}
+			if c.PC != 0x0003 {
+				t.Errorf("PC = 0x%04X, want 0x0003", c.PC)
+			}
+		})
+	}
+}

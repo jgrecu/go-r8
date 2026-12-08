@@ -31,6 +31,7 @@ import (
 // 28     | ld (RR), R | 2 | spec: left = source a–h, right = pointer (ab–gh, or sp: our choice); Memory[pointer] = R; flags untouched; anything else → IllegalInstructionError, PC unchanged | yes
 // 1F     | ld R, (RR+N) | 3 | spec as 1D; byte 2 = offset N, unsigned 0–255 (our choice); R = Memory[pointer+N], address wraps past FFFF (our choice); set Z, N; C untouched; anything else → IllegalInstructionError, PC unchanged | yes
 // 2F     | ld (RR+N), R | 3 | spec as 28; byte 2 = offset N, unsigned 0–255 (our choice); Memory[pointer+N] = R, address wraps past FFFF (our choice); flags untouched; anything else → IllegalInstructionError, PC unchanged | yes
+// 20–27  | ld NN, R | 3 | Memory[NN] = R[op-0x20], NN low byte first; flags untouched; no illegal forms | yes
 
 // Flag bits in PS.
 const (
@@ -189,6 +190,10 @@ func (c *CPU) Step() error {
 		default: // 16-bit source, 8-bit pointer, D–F
 			return &IllegalInstructionError{Opcode: op, PC: c.PC}
 		}
+		c.PC += 3
+	case 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27: // ld NN, R
+		addr := c.word(c.PC + 1)      // NN, low byte first
+		c.Memory[addr] = c.R[op-0x20] // the register is in the opcode
 		c.PC += 3
 	default:
 		return &IllegalInstructionError{Opcode: op, PC: c.PC}
