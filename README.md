@@ -40,31 +40,42 @@ The repository has three packages: asm (text → bytes), disasm (bytes → text)
 
 ### Instruction set
 
-| Mnemonic | Opcode | Operand              | Effect                              |
-| -------- | ------ | -------------------- | ----------------------------------- |
-| `halt`   | `0x00` |                      | stop execution                      |
-| `nop`    | `0x01` |                      | do nothing                          |
-| `ld R, N` | `0x10`–`0x17` | byte         | load the byte N into register R     |
-| `ld RR, NN` | `0x18`–`0x1B` | word       | load the word NN into pair RR       |
-| `ld sp, NN` | `0x1C` | word               | load the word NN into sp            |
-| `inc R`  | `0x30`–`0x37` |                | increment register R                |
-| `inc RR` | `0x38`–`0x3B` |                | increment pair RR                   |
-| `inc sp` | `0x3C` |                      | increment sp                        |
-| `dec R`  | `0x40`–`0x47` |                | decrement register R                |
-| `dec RR` | `0x48`–`0x4B` |                | decrement pair RR                   |
-| `dec sp` | `0x4C` |                      | decrement sp                        |
-| `bra`    | `0xF0` | signed byte or label | branch always                       |
-| `beq`    | `0xF1` | signed byte or label | branch if Z is set                  |
-| `bne`    | `0xF2` | signed byte or label | branch if Z is clear                |
-| `bcs`    | `0xF3` | signed byte or label | branch if C is set                  |
-| `bcc`    | `0xF4` | signed byte or label | branch if C is clear                |
-| `bmi`    | `0xF5` | signed byte or label | branch if N is set                  |
-| `bpl`    | `0xF6` | signed byte or label | branch if N is clear                |
-| `jmp`    | `0xF7` | address or label     | jump to the 16-bit address          |
+| Mnemonic | Opcode | Operand | Effect |
+| -------- | ------ | ------- | ------ |
+| `halt` | `0x00` | | stop execution |
+| `nop` | `0x01` | | do nothing |
+| `ld R, N` | `0x10`–`0x17` | byte | load byte N into register R |
+| `ld RR, NN` | `0x18`–`0x1B` | word | load word NN into pair RR |
+| `ld sp, NN` | `0x1C` | word | load word NN into sp |
+| `ld R, (RR)` | `0x1D` | | load byte at address in RR into R |
+| `ld R1, R2` | `0x1E` | | copy register R2 into R1 (8-bit or 16-bit) |
+| `ld R, (RR+N)` | `0x1F` | byte offset | load byte at address in RR + N into R |
+| `ld NN, R` | `0x20`–`0x27` | address | store register R at 16-bit address NN |
+| `ld (RR), R` | `0x28` | | store register R at address in RR |
+| `ld (RR), N` | `0x29` | byte | store byte N at address in RR |
+| `ld (RR+N), R` | `0x2F` | byte offset | store register R at address in RR + N |
+| `inc R` | `0x30`–`0x37` | | increment register R |
+| `inc RR` | `0x38`–`0x3B` | | increment pair RR |
+| `inc sp` | `0x3C` | | increment sp |
+| `inc (RR)` | `0x3D` | | increment byte at address in RR |
+| `inc (NN)` | `0x3E` | address | increment byte at 16-bit address NN |
+| `dec R` | `0x40`–`0x47` | | decrement register R |
+| `dec RR` | `0x48`–`0x4B` | | decrement pair RR |
+| `dec sp` | `0x4C` | | decrement sp |
+| `dec (RR)` | `0x4D` | | decrement byte at address in RR |
+| `dec (NN)` | `0x4E` | address | decrement byte at 16-bit address NN |
+| `bra` | `0xF0` | signed byte or label | branch always |
+| `beq` | `0xF1` | signed byte or label | branch if Z is set |
+| `bne` | `0xF2` | signed byte or label | branch if Z is clear |
+| `bcs` | `0xF3` | signed byte or label | branch if C is set |
+| `bcc` | `0xF4` | signed byte or label | branch if C is clear |
+| `bmi` | `0xF5` | signed byte or label | branch if N is set |
+| `bpl` | `0xF6` | signed byte or label | branch if N is clear |
+| `jmp` | `0xF7` | address or label | jump to the 16-bit address |
 
 Branch offsets count from the start of the next instruction.
 
-R is a register (a–h). RR is a register pair (ab, cd, ef, gh). As in the manual, `ld`, `inc` and `dec` put the register ID in the opcode's low nibble.
+R is an 8-bit register (`a`–`h`). RR is a register pair (`ab`, `cd`, `ef`, `gh`), or in memory and register-copy instructions also `sp`. N is a byte (an unsigned `0`–`255` offset in `(RR+N)`), and NN is a 16-bit value or address (little-endian). Register-direct `ld`, `inc`, and `dec` forms put the register ID in the opcode's low nibble; memory-indirect and register-to-register forms encode register IDs in the following byte.
 
 ### Assembly syntax
 
