@@ -1359,3 +1359,87 @@ func TestStepStAbs(t *testing.T) {
 		})
 	}
 }
+
+func TestStepStImmInd(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		spec byte
+		val  byte   // N, the third byte
+		ptr  byte   // pointer register ID (pair or sp)
+		addr uint16 // address held in the pointer
+	}{
+		{"ld (cd), 0xFF: manual example", 0x09, 0xFF, 0x9, 0xD000},
+		{"ld (gh), 0x07", 0x0B, 0x07, 0xB, 0x1234},
+		{"ld (ab), 0x01: last byte of memory", 0x08, 0x01, 0x8, 0xFFFF},
+		{"ld (sp), 0x80: sp as pointer (our choice)", 0x0C, 0x80, 0xC, 0x0200},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = 0x29
+			c.Memory[1] = tt.spec
+			c.Memory[2] = tt.val
+			c.Memory[tt.addr] = 0x55 // old value: must be replaced
+			c.setReg16(tt.ptr, tt.addr)
+			c.PS = FlagZ | FlagN | FlagC // a store must leave all three alone
+			if err := c.Step(); err != nil {
+				t.Fatal(err)
+			}
+			if got := c.Memory[tt.addr]; got != tt.val {
+				t.Errorf("Memory[0x%04X] = 0x%02X, want 0x%02X", tt.addr, got, tt.val)
+			}
+			if got := c.reg16(tt.ptr); got != tt.addr {
+				t.Errorf("pointer = 0x%04X, want 0x%04X unchanged", got, tt.addr)
+			}
+			if c.PS != FlagZ|FlagN|FlagC {
+				t.Errorf("PS = %08b, want %08b unchanged", c.PS, FlagZ|FlagN|FlagC)
+			}
+			if c.PC != 0x0003 {
+				t.Errorf("PC = 0x%04X, want 0x0003", c.PC)
+			}
+		})
+	}
+}
+
+func TestStepStImmIndIllegal(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		spec byte
+	}{
+		{"ld (a), N: 8-bit pointer", 0x00},
+		{"ld (h), N: 8-bit pointer", 0x07},
+		{"left digit not 0", 0x19},
+		{"pointer D is undefined", 0x0D},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = 0x29
+			c.Memory[1] = tt.spec
+			c.Memory[2] = 0x05 // N: has nothing to do with the trap
+			c.R = [8]byte{0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88}
+			c.PS = FlagN | FlagC
+			before := c.R
+
+			err := c.Step()
+			e, ok := errors.AsType[*IllegalInstructionError](err)
+			if !ok {
+				t.Fatalf("want *IllegalInstructionError, got %v", err)
+			}
+			if e.Opcode != 0x29 || e.PC != 0x0000 {
+				t.Errorf("error = {Opcode: 0x%02X, PC: 0x%04X}, want {0x29, 0x0000}", e.Opcode, e.PC)
+			}
+			if c.PC != 0x0000 {
+				t.Errorf("PC = 0x%04X, want 0x0000 (unchanged)", c.PC)
+			}
+			if c.R != before {
+				t.Errorf("registers = % X, want % X (unchanged)", c.R, before)
+			}
+			if c.PS != FlagN|FlagC {
+				t.Errorf("PS = %08b, want %08b (unchanged)", c.PS, FlagN|FlagC)
+			}
+		})
+	}
+}
