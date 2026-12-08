@@ -33,6 +33,10 @@ import (
 // 2F     | ld (RR+N), R | 3 | spec as 28; byte 2 = offset N, unsigned 0–255 (our choice); Memory[pointer+N] = R, address wraps past FFFF (our choice); flags untouched; anything else → IllegalInstructionError, PC unchanged | yes
 // 20–27  | ld NN, R | 3 | Memory[NN] = R[op-0x20], NN low byte first; flags untouched; no illegal forms | yes
 // 29     | ld (RR), N | 3 | spec: left digit 0, right = pointer (ab–gh, or sp: our choice); byte 2 = N; Memory[pointer] = N; flags untouched; anything else → IllegalInstructionError, PC unchanged | yes
+// 3D     | inc (RR) | 2 | spec: left digit 0, right = pointer (ab–gh, or sp: our choice); Memory[pointer]++ (wraps); set Z, N; C untouched; anything else → IllegalInstructionError, PC unchanged | yes
+// 4D     | dec (RR) | 2 | spec as 3D; Memory[pointer]-- (wraps 00 → FF); set Z, N; C untouched; anything else → IllegalInstructionError, PC unchanged | yes
+// 3E     | inc (NN) | 3 | Memory[NN]++ (wraps), NN low byte first; set Z, N; C untouched; no illegal forms | yes
+// 4E     | dec (NN) | 3 | Memory[NN]-- (wraps), NN low byte first; set Z, N; C untouched; no illegal forms | yes
 
 // Flag bits in PS.
 const (
@@ -204,6 +208,38 @@ func (c *CPU) Step() error {
 		default: // 8-bit pointer, nonzero left digit, D–F
 			return &IllegalInstructionError{Opcode: op, PC: c.PC}
 		}
+		c.PC += 3
+	case 0x3D: // inc (RR)
+		spec := c.Memory[c.PC+1]
+		switch {
+		case is16(spec): // whole byte 08–0C, same rule as 29
+			addr := c.reg16(spec)
+			c.Memory[addr]++ // the box, not the pointer; wraps FF → 00
+			c.setZN(c.Memory[addr])
+		default: // 8-bit pointer, nonzero left digit, D–F
+			return &IllegalInstructionError{Opcode: op, PC: c.PC}
+		}
+		c.PC += 2
+	case 0x4D: // dec (RR)
+		spec := c.Memory[c.PC+1]
+		switch {
+		case is16(spec): // whole byte 08–0C, same rule as 29 and 3D
+			addr := c.reg16(spec)
+			c.Memory[addr]-- // the box, not the pointer; wraps 00 → FF
+			c.setZN(c.Memory[addr])
+		default: // 8-bit pointer, nonzero left digit, D–F
+			return &IllegalInstructionError{Opcode: op, PC: c.PC}
+		}
+		c.PC += 2
+	case 0x3E: // inc (NN)
+		addr := c.word(c.PC + 1) // NN, low byte first
+		c.Memory[addr]++
+		c.setZN(c.Memory[addr])
+		c.PC += 3
+	case 0x4E: // dec (NN)
+		addr := c.word(c.PC + 1) // NN, low byte first
+		c.Memory[addr]--
+		c.setZN(c.Memory[addr])
 		c.PC += 3
 	default:
 		return &IllegalInstructionError{Opcode: op, PC: c.PC}

@@ -1443,3 +1443,211 @@ func TestStepStImmIndIllegal(t *testing.T) {
 		})
 	}
 }
+
+func TestStepIncInd(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		spec   byte
+		ptr    byte   // pointer register ID (pair or sp)
+		addr   uint16 // address held in the pointer
+		before byte   // box value before
+		after  byte   // box value after
+		wantPS byte
+	}{
+		{"inc (cd)", 0x09, 0x9, 0xC000, 0x41, 0x42, FlagC},
+		{"inc (gh): manual example", 0x0B, 0xB, 0xDADA, 0x01, 0x02, FlagC},
+		{"inc (ab): 0xFF wraps to 0x00, sets Z", 0x08, 0x8, 0xFFFF, 0xFF, 0x00, FlagZ | FlagC},
+		{"inc (sp): 0x7F to 0x80 sets N (our choice: sp)", 0x0C, 0xC, 0x0200, 0x7F, 0x80, FlagN | FlagC},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = 0x3D
+			c.Memory[1] = tt.spec
+			c.Memory[tt.addr] = tt.before
+			c.setReg16(tt.ptr, tt.addr)
+			c.PS = FlagZ | FlagN | FlagC // Z and N replaced, C must survive
+			if err := c.Step(); err != nil {
+				t.Fatal(err)
+			}
+			if got := c.Memory[tt.addr]; got != tt.after {
+				t.Errorf("Memory[0x%04X] = 0x%02X, want 0x%02X", tt.addr, got, tt.after)
+			}
+			if got := c.reg16(tt.ptr); got != tt.addr {
+				t.Errorf("pointer = 0x%04X, want 0x%04X unchanged", got, tt.addr)
+			}
+			if c.PS != tt.wantPS {
+				t.Errorf("PS = %08b, want %08b", c.PS, tt.wantPS)
+			}
+			if c.PC != 0x0002 {
+				t.Errorf("PC = 0x%04X, want 0x0002", c.PC)
+			}
+		})
+	}
+}
+
+func TestStepIncIndIllegal(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		spec byte
+	}{
+		{"inc (a): 8-bit pointer", 0x00},
+		{"inc (c): 8-bit pointer", 0x02},
+		{"left digit not 0", 0x19},
+		{"pointer D is undefined", 0x0D},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = 0x3D
+			c.Memory[1] = tt.spec
+			c.R = [8]byte{0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88}
+			c.PS = FlagN | FlagC
+			before := c.R
+
+			err := c.Step()
+			e, ok := errors.AsType[*IllegalInstructionError](err)
+			if !ok {
+				t.Fatalf("want *IllegalInstructionError, got %v", err)
+			}
+			if e.Opcode != 0x3D || e.PC != 0x0000 {
+				t.Errorf("error = {Opcode: 0x%02X, PC: 0x%04X}, want {0x3D, 0x0000}", e.Opcode, e.PC)
+			}
+			if c.PC != 0x0000 {
+				t.Errorf("PC = 0x%04X, want 0x0000 (unchanged)", c.PC)
+			}
+			if c.R != before {
+				t.Errorf("registers = % X, want % X (unchanged)", c.R, before)
+			}
+			if c.PS != FlagN|FlagC {
+				t.Errorf("PS = %08b, want %08b (unchanged)", c.PS, FlagN|FlagC)
+			}
+		})
+	}
+}
+
+func TestStepDecInd(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		spec   byte
+		ptr    byte   // pointer register ID (pair or sp)
+		addr   uint16 // address held in the pointer
+		before byte   // box value before
+		after  byte   // box value after
+		wantPS byte
+	}{
+		{"dec (cd)", 0x09, 0x9, 0xC000, 0x42, 0x41, FlagC},
+		{"dec (gh): 0x01 to 0x00 sets Z", 0x0B, 0xB, 0xDADA, 0x01, 0x00, FlagZ | FlagC},
+		{"dec (ab): 0x00 wraps to 0xFF, sets N", 0x08, 0x8, 0xFFFF, 0x00, 0xFF, FlagN | FlagC},
+		{"dec (sp): 0x80 to 0x7F clears N (our choice: sp)", 0x0C, 0xC, 0x0200, 0x80, 0x7F, FlagC},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = 0x4D
+			c.Memory[1] = tt.spec
+			c.Memory[tt.addr] = tt.before
+			c.setReg16(tt.ptr, tt.addr)
+			c.PS = FlagZ | FlagN | FlagC // Z and N replaced, C must survive
+			if err := c.Step(); err != nil {
+				t.Fatal(err)
+			}
+			if got := c.Memory[tt.addr]; got != tt.after {
+				t.Errorf("Memory[0x%04X] = 0x%02X, want 0x%02X", tt.addr, got, tt.after)
+			}
+			if got := c.reg16(tt.ptr); got != tt.addr {
+				t.Errorf("pointer = 0x%04X, want 0x%04X unchanged", got, tt.addr)
+			}
+			if c.PS != tt.wantPS {
+				t.Errorf("PS = %08b, want %08b", c.PS, tt.wantPS)
+			}
+			if c.PC != 0x0002 {
+				t.Errorf("PC = 0x%04X, want 0x0002", c.PC)
+			}
+		})
+	}
+}
+
+func TestStepDecIndIllegal(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		spec byte
+	}{
+		{"dec (a): 8-bit pointer", 0x00},
+		{"dec (c): 8-bit pointer", 0x02},
+		{"left digit not 0", 0x19},
+		{"pointer D is undefined", 0x0D},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = 0x4D
+			c.Memory[1] = tt.spec
+			c.R = [8]byte{0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88}
+			c.PS = FlagN | FlagC
+			before := c.R
+
+			err := c.Step()
+			e, ok := errors.AsType[*IllegalInstructionError](err)
+			if !ok {
+				t.Fatalf("want *IllegalInstructionError, got %v", err)
+			}
+			if e.Opcode != 0x4D || e.PC != 0x0000 {
+				t.Errorf("error = {Opcode: 0x%02X, PC: 0x%04X}, want {0x4D, 0x0000}", e.Opcode, e.PC)
+			}
+			if c.PC != 0x0000 {
+				t.Errorf("PC = 0x%04X, want 0x0000 (unchanged)", c.PC)
+			}
+			if c.R != before {
+				t.Errorf("registers = % X, want % X (unchanged)", c.R, before)
+			}
+			if c.PS != FlagN|FlagC {
+				t.Errorf("PS = %08b, want %08b (unchanged)", c.PS, FlagN|FlagC)
+			}
+		})
+	}
+}
+
+func TestStepIncDecAbs(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		op     byte
+		lo, hi byte   // address bytes, low first
+		addr   uint16 // the same address, written out by hand
+		before byte
+		after  byte
+		wantPS byte
+	}{
+		{"inc (0xC000): manual example, 0xFF wraps, sets Z", 0x3E, 0x00, 0xC0, 0xC000, 0xFF, 0x00, FlagZ | FlagC},
+		{"inc (0x1234)", 0x3E, 0x34, 0x12, 0x1234, 0x41, 0x42, FlagC},
+		{"dec (0xFFFF): 0x00 wraps to 0xFF, sets N", 0x4E, 0xFF, 0xFF, 0xFFFF, 0x00, 0xFF, FlagN | FlagC},
+		{"dec (0x00FF): 0x01 to 0x00 sets Z", 0x4E, 0xFF, 0x00, 0x00FF, 0x01, 0x00, FlagZ | FlagC},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = tt.op
+			c.Memory[1] = tt.lo
+			c.Memory[2] = tt.hi
+			c.Memory[tt.addr] = tt.before
+			c.PS = FlagZ | FlagN | FlagC // Z and N replaced, C must survive
+			if err := c.Step(); err != nil {
+				t.Fatal(err)
+			}
+			if got := c.Memory[tt.addr]; got != tt.after {
+				t.Errorf("Memory[0x%04X] = 0x%02X, want 0x%02X", tt.addr, got, tt.after)
+			}
+			if c.PS != tt.wantPS {
+				t.Errorf("PS = %08b, want %08b", c.PS, tt.wantPS)
+			}
+			if c.PC != 0x0003 {
+				t.Errorf("PC = 0x%04X, want 0x0003", c.PC)
+			}
+		})
+	}
+}
