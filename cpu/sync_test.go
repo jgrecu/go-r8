@@ -46,6 +46,8 @@ func TestRunsEverythingAsmSupports(t *testing.T) {
 		"bmi end\nend:",
 		"bpl end\nend:",
 		"jmp end\nend:",
+		// trap
+		"ld a, 0x48\ntrap 0x20",
 	}
 	for _, src := range sources {
 		t.Run(src, func(t *testing.T) {

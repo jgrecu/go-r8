@@ -37,6 +37,8 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		return fmt.Errorf("load %s: %w", args[0], err)
 	}
 
+	c.Out = out // trap 0x20 output goes where the status lines go
+
 	fmt.Fprint(out, status(&c))
 	scan := bufio.NewScanner(in)
 	for !c.Halted && scan.Scan() {

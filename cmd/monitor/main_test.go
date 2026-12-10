@@ -58,6 +58,23 @@ func TestRunShowsFlags(t *testing.T) {
 	}
 }
 
+func TestRunShowsTrapOutput(t *testing.T) {
+	t.Parallel()
+	bin := writeProgram(t, []byte{0x10, 0x48, 0xF9, 0x20, 0x00}) // ld a, 'H' / trap 0x20 / halt
+	var out bytes.Buffer
+	if err := run([]string{bin}, strings.NewReader("\n\n\n\n"), &out); err != nil {
+		t.Fatal(err)
+	}
+	want := `CPU state: PC: 0000  A: 00  ` + rest + `PS: --------  Next op: LD A, 0x48` +
+		`CPU state: PC: 0002  A: 48  ` + rest + `PS: --------  Next op: TRAP 0x20` +
+		`H` + // what the trap printed
+		`CPU state: PC: 0004  A: 48  ` + rest + `PS: --------  Next op: HALT` +
+		`CPU state: PC: 0005  A: 48  ` + rest + `PS: --------  Next op: halted` + "\n"
+	if out.String() != want {
+		t.Errorf("want:\n%s\ngot:\n%s", want, out.String())
+	}
+}
+
 func TestRunStopsWhenInputEnds(t *testing.T) {
 	t.Parallel()
 	bin := writeProgram(t, []byte{0x30, 0x30, 0x00})
