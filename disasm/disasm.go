@@ -22,6 +22,7 @@
 // 4D      | dec (RR)    | 2    | reg ID (pair only) | yes
 // 3E      | inc (NN)    | 3    | address, low byte first | yes
 // 4E      | dec (NN)    | 3    | address, low byte first | yes
+// F9      | trap T      | 2    | trap code 0x00–0x3F; above → error (our choice, matches asm) | yes
 package disasm
 
 import (
@@ -179,6 +180,14 @@ func Decode(src []byte) (string, int, error) {
 		}
 		addr := binary.LittleEndian.Uint16(src[1:3])
 		return fmt.Sprintf("%s 0x%04X", "jmp", addr), 3, nil
+	case 0xF9: // trap T
+		if len(src) < 2 {
+			return "", 0, fmt.Errorf("trap: missing trap code")
+		}
+		if src[1] > 0x3F { // our choice, same limit as asm
+			return "", 0, fmt.Errorf("trap: code 0x%02X out of range 0x00–0x3F", src[1])
+		}
+		return fmt.Sprintf("trap 0x%02X", src[1]), 2, nil
 	}
 	return "", 0, fmt.Errorf("unknown opcode 0x%02X", src[0])
 }

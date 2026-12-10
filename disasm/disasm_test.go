@@ -89,6 +89,12 @@ func TestDisassemble(t *testing.T) {
 		{"ld (RR), N truncated", []byte{0x29, 0x09}, "", true},
 		{"ld (ab), 0x01 and halt", []byte{0x29, 0x08, 0x01, 0x00}, "ld (ab), 0x01\nhalt", false},
 		{"ld (RR), N error", []byte{0x29, 0x00, 0xFF}, "", true},
+		// trap
+		{"trap", []byte{0xF9, 0x20}, "trap 0x20", false},
+		{"trap last code", []byte{0xF9, 0x3F}, "trap 0x3F", false},
+		{"trap code too big", []byte{0xF9, 0x40}, "", true},
+		{"trap truncated", []byte{0xF9}, "", true},
+		{"trap then halt", []byte{0xF9, 0x20, 0x00}, "trap 0x20\nhalt", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
