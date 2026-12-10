@@ -1651,3 +1651,122 @@ func TestStepIncDecAbs(t *testing.T) {
 		})
 	}
 }
+
+func TestStepTrapPutchar(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		a    byte
+	}{
+		{"H", 0x48},
+		{"i", 0x69},
+		{"zero byte", 0x00},
+		{"0xFF", 0xFF},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			var out bytes.Buffer
+			c.Out = &out
+			c.Memory[0] = 0xF9
+			c.Memory[1] = 0x20
+			c.R[0] = tt.a
+			c.PS = FlagZ | FlagN | FlagC // trap must leave all three alone
+			if err := c.Step(); err != nil {
+				t.Fatal(err)
+			}
+			if got := out.Bytes(); !bytes.Equal(got, []byte{tt.a}) {
+				t.Errorf("out = % X, want %02X", got, tt.a)
+			}
+			if c.R[0] != tt.a {
+				t.Errorf("a = 0x%02X, want 0x%02X unchanged", c.R[0], tt.a)
+			}
+			if c.PS != FlagZ|FlagN|FlagC {
+				t.Errorf("PS = %08b, want %08b unchanged", c.PS, FlagZ|FlagN|FlagC)
+			}
+			if c.PC != 0x0002 {
+				t.Errorf("PC = 0x%04X, want 0x0002", c.PC)
+			}
+		})
+	}
+}
+
+func TestStepTrapPutcharNilOut(t *testing.T) {
+	t.Parallel()
+	var c CPU // Out is nil: output is discarded, nothing crashes
+	c.Memory[0] = 0xF9
+	c.Memory[1] = 0x20
+	c.R[0] = 0x48
+	if err := c.Step(); err != nil {
+		t.Fatal(err)
+	}
+	if c.PC != 0x0002 {
+		t.Errorf("PC = 0x%04X, want 0x0002", c.PC)
+	}
+}
+
+func TestStepTrapUnhandled(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		code byte
+	}{
+		{"0x00: CPU exception range", 0x00},
+		{"0x1F: interrupt range", 0x1F},
+		{"0x21: user range, not putchar", 0x21},
+		{"0x3F: last valid code", 0x3F},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			var out bytes.Buffer
+			c.Out = &out
+			c.Memory[0] = 0xF9
+			c.Memory[1] = tt.code
+			c.R[0] = 0x48
+			err := c.Step()
+			e, ok := errors.AsType[*UnhandledTrapError](err)
+			if !ok {
+				t.Fatalf("want *UnhandledTrapError, got %v", err)
+			}
+			if e.Code != tt.code || e.PC != 0x0000 {
+				t.Errorf("error = {Code: 0x%02X, PC: 0x%04X}, want {0x%02X, 0x0000}", e.Code, e.PC, tt.code)
+			}
+			if c.PC != 0x0000 {
+				t.Errorf("PC = 0x%04X, want 0x0000 (unchanged)", c.PC)
+			}
+			if out.Len() != 0 {
+				t.Errorf("out = % X, want nothing written", out.Bytes())
+			}
+		})
+	}
+}
+
+func TestStepTrapIllegal(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		code byte
+	}{
+		{"0x40: one past the last code", 0x40},
+		{"0xFF", 0xFF},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.Memory[0] = 0xF9
+			c.Memory[1] = tt.code
+			err := c.Step()
+			e, ok := errors.AsType[*IllegalInstructionError](err)
+			if !ok {
+				t.Fatalf("want *IllegalInstructionError, got %v", err)
+			}
+			if e.Opcode != 0xF9 || e.PC != 0x0000 {
+				t.Errorf("error = {Opcode: 0x%02X, PC: 0x%04X}, want {0xF9, 0x0000}", e.Opcode, e.PC)
+			}
+			if c.PC != 0x0000 {
+				t.Errorf("PC = 0x%04X, want 0x0000 (unchanged)", c.PC)
+			}
+		})
+	}
+}

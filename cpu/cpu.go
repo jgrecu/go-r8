@@ -3,6 +3,7 @@ package cpu
 import (
 	"errors"
 	"fmt"
+	"io"
 )
 
 // Opcode | Text    | Size | Effect                | Done
@@ -37,6 +38,7 @@ import (
 // 4D     | dec (RR) | 2 | spec as 3D; Memory[pointer]-- (wraps 00 → FF); set Z, N; C untouched; anything else → IllegalInstructionError, PC unchanged | yes
 // 3E     | inc (NN) | 3 | Memory[NN]++ (wraps), NN low byte first; set Z, N; C untouched; no illegal forms | yes
 // 4E     | dec (NN) | 3 | Memory[NN]-- (wraps), NN low byte first; set Z, N; C untouched; no illegal forms | yes
+// F9     | trap T | 2 | T == 0x20: write a to Out, nil Out discards (our choice: emulator is the OS); T > 0x3F: IllegalInstructionError; other T: UnhandledTrapError (our choice: no trap table yet); PC unchanged on error; flags untouched | yes
 
 // Flag bits in PS.
 const (
@@ -53,6 +55,7 @@ type CPU struct {
 	PS     byte        // flags, see FlagC/FlagZ/FlagN
 	SP     uint16      // stack pointer, ID 0xC; zero on reset
 	Halted bool        // true once halt has run
+	Out    io.Writer   // where trap 0x20 sends characters; nil = discard (our choice)
 }
 
 // IllegalInstructionError reports an undefined opcode and the address it was
@@ -60,6 +63,17 @@ type CPU struct {
 type IllegalInstructionError struct {
 	Opcode byte
 	PC     uint16
+}
+
+// UnhandledTrapError reports a valid trap code that the emulator doesn't
+// handle yet (there's no trap table yet: our choice).
+type UnhandledTrapError struct {
+	Code byte
+	PC   uint16
+}
+
+func (e *UnhandledTrapError) Error() string {
+	return fmt.Sprintf("unhandled trap 0x%02X at PC=0x%04X", e.Code, e.PC)
 }
 
 func (e *IllegalInstructionError) Error() string {
@@ -241,6 +255,21 @@ func (c *CPU) Step() error {
 		c.Memory[addr]--
 		c.setZN(c.Memory[addr])
 		c.PC += 3
+	case 0xF9: // trap T
+		code := c.Memory[c.PC+1]
+		switch {
+		case code == 0x20: // putchar: the emulator is the OS (our choice)
+			if c.Out != nil {
+				if _, err := c.Out.Write([]byte{c.R[0]}); err != nil {
+					return err
+				}
+			}
+		case code > 0x3F: // manual: invalid trap code → illegal instruction
+			return &IllegalInstructionError{Opcode: op, PC: c.PC}
+		default: // valid code, but no trap table yet
+			return &UnhandledTrapError{Code: code, PC: c.PC}
+		}
+		c.PC += 2
 	default:
 		return &IllegalInstructionError{Opcode: op, PC: c.PC}
 	}
