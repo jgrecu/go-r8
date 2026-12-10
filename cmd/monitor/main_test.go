@@ -96,6 +96,62 @@ func TestRunReturnsIllegalInstructionError(t *testing.T) {
 	}
 }
 
+func TestRunGoPrintsOnlyTrapOutput(t *testing.T) {
+	t.Parallel()
+	// ld a, 'H' / trap 0x20 / ld a, 'i' / trap 0x20 / halt
+	bin := writeProgram(t, []byte{0x10, 0x48, 0xF9, 0x20, 0x10, 0x69, 0xF9, 0x20, 0x00})
+	var out bytes.Buffer
+	if err := run([]string{"-go", bin}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "Hi" {
+		t.Errorf("want %q, got %q", "Hi", out.String())
+	}
+}
+
+func TestRunGoDoesNotReadInput(t *testing.T) {
+	t.Parallel()
+	bin := writeProgram(t, []byte{0x30, 0x00}) // inc a / halt
+	in := strings.NewReader("\n")
+	if err := run([]string{"-go", bin}, in, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if in.Len() != 1 {
+		t.Errorf("want input left unread, %d of 1 bytes remain", in.Len())
+	}
+}
+
+func TestRunGoReturnsIllegalInstructionError(t *testing.T) {
+	t.Parallel()
+	bin := writeProgram(t, []byte{0x30, 0xFF}) // inc a / illegal
+	err := run([]string{"-go", bin}, strings.NewReader(""), &bytes.Buffer{})
+	if _, ok := errors.AsType[*cpu.IllegalInstructionError](err); !ok {
+		t.Errorf("want *IllegalInstructionError, got %v", err)
+	}
+}
+
+func TestRunUsageErrors(t *testing.T) {
+	t.Parallel()
+	bin := writeProgram(t, []byte{0x00})
+	for name, args := range map[string][]string{
+		"no file":       {"-go"},
+		"two files":     {"-go", bin, bin},
+		"unknown flag":  {"-fast", bin},
+		"flag after it": {bin, "-go"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			if err := run(args, strings.NewReader(""), &out); err == nil {
+				t.Error("want usage error, got nil")
+			}
+			if out.Len() != 0 {
+				t.Errorf("want nothing written to out, got %q", out.String())
+			}
+		})
+	}
+}
+
 func TestRunRequiresOneProgramFile(t *testing.T) {
 	t.Parallel()
 	if err := run(nil, strings.NewReader(""), &bytes.Buffer{}); err == nil {
