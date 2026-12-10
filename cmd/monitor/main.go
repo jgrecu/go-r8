@@ -1,10 +1,12 @@
 // Command monitor loads an R8 program and single-steps it, executing one
-// instruction each time a line is read from standard input.
+// instruction each time a line is read from standard input. With -go, it
+// runs the program to halt instead, printing only the program's own output.
 package main
 
 import (
 	"bufio"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -21,23 +23,37 @@ func main() {
 	}
 }
 
-// run loads the program named in args at address 0, then prints the CPU
-// state and steps once per line read from in, until the CPU halts or in is
-// exhausted.
+var errUsage = errors.New("usage: monitor [-go] program.bin")
+
+// run loads the program named in args at address 0. With -go, it runs the
+// program until it halts and writes nothing but the program's trap output.
+// Otherwise it prints the CPU state and steps once per line read from in,
+// until the CPU halts or in is exhausted.
 func run(args []string, in io.Reader, out io.Writer) error {
-	if len(args) != 1 {
-		return errors.New("usage: monitor program.bin")
+	fs := flag.NewFlagSet("monitor", flag.ContinueOnError)
+	fs.SetOutput(io.Discard) // run reports errors itself; main prints them
+	goMode := fs.Bool("go", false, "run to halt without printing status")
+	if err := fs.Parse(args); err != nil {
+		return fmt.Errorf("%w: %w", errUsage, err)
 	}
-	program, err := os.ReadFile(args[0])
+	if fs.NArg() != 1 {
+		return errUsage
+	}
+	file := fs.Arg(0)
+
+	program, err := os.ReadFile(file)
 	if err != nil {
 		return err
 	}
 	var c cpu.CPU
 	if err := c.LoadProgram(program, 0); err != nil {
-		return fmt.Errorf("load %s: %w", args[0], err)
+		return fmt.Errorf("load %s: %w", file, err)
 	}
 
 	c.Out = out // trap 0x20 output goes where the status lines go
+	if *goMode {
+		return c.Run()
+	}
 
 	fmt.Fprint(out, status(&c))
 	scan := bufio.NewScanner(in)

@@ -104,6 +104,9 @@ go run ./cmd/disassembler [-o program.src] program.bin
 
 # Load a program at address 0 and step one instruction each time you press Enter.
 go run ./cmd/monitor program.bin
+
+# Run the program to halt, printing only what it writes through trap 0x20.
+go run ./cmd/monitor -go program.bin
 ```
 
 For example, the countdown loop above is in [`program.asm`](program.asm): assemble, disassemble and step through it with the commands as shown. In the disassembler's output, the label shows up as the raw offset: `bne 0xFD`. The generated `*.bin` and `*.src` files are gitignored.
