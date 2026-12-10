@@ -56,6 +56,8 @@ func assemble(src string, labels map[string]int, final bool) ([]byte, error) {
 			b, err = encodeJmp(line.Operands, labels, final)
 		case "bra", "beq", "bne", "bcs", "bcc", "bmi", "bpl":
 			b, err = encodeBranch(line.Mnemonic, line.Operands, len(out), labels, final)
+		case "trap":
+			b, err = encodeTrap(line.Operands)
 		default:
 			err = fmt.Errorf("%w %q", ErrUnknownMnemonic, line.Mnemonic)
 		}

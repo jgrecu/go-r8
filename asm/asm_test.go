@@ -64,6 +64,12 @@ func TestAssemble(t *testing.T) {
 		{"branch unknown label", "bra nowhere", nil, true},
 		{"branch Uppercase label", "LOOP: bra LOOP", []byte{0xF0, 0xFE}, false},
 		{"raw at 2", "ld a, 0x01\nbra 0x02", []byte{0x10, 0x01, 0xF0, 0x02}, false},
+		// trap
+		{"trap", "trap 0x20", []byte{0xF9, 0x20}, false},
+		{"trap last code", "trap 0x3F", []byte{0xF9, 0x3F}, false},
+		{"trap code too big", "trap 0x40", nil, true},
+		{"trap no operand", "trap", nil, true},
+		{"trap a register", "trap a", nil, true},
 	}
 
 	for _, tt := range tests {
