@@ -72,8 +72,11 @@ The repository has three packages: asm (text → bytes), disasm (bytes → text)
 | `bmi` | `0xF5` | signed byte or label | branch if N is set |
 | `bpl` | `0xF6` | signed byte or label | branch if N is clear |
 | `jmp` | `0xF7` | address or label | jump to the 16-bit address |
+| `trap T` | `0xF9` | trap code `0x00`–`0x3F` | call trap T (see below) |
 
 Branch offsets count from the start of the next instruction.
+
+Trap `0x20` writes register `a` to the CPU's output as one byte, so a program can print. Any other code in range stops the CPU with an `*UnhandledTrapError`, since there's no trap table yet. A code above `0x3F` is an illegal instruction.
 
 R is an 8-bit register (`a`–`h`). RR is a register pair (`ab`, `cd`, `ef`, `gh`), or in memory and register-copy instructions also `sp`. N is a byte (an unsigned `0`–`255` offset in `(RR+N)`), and NN is a 16-bit value or address (little-endian). Register-direct `ld`, `inc`, and `dec` forms put the register ID in the opcode's low nibble; memory-indirect and register-to-register forms encode register IDs in the following byte.
 
@@ -103,6 +106,7 @@ go run ./cmd/assembler [-o program.bin] program.asm
 go run ./cmd/disassembler [-o program.src] program.bin
 
 # Load a program at address 0 and step one instruction each time you press Enter.
+# Each step prints the CPU state and the next instruction; trap 0x20 output appears in between.
 go run ./cmd/monitor program.bin
 
 # Run the program to halt, printing only what it writes through trap 0x20.
@@ -119,6 +123,7 @@ if err != nil {
 	log.Fatal(err)
 }
 var c cpu.CPU
+c.Out = os.Stdout // where trap 0x20 writes; nil discards
 if err := c.LoadProgram(program, 0); err != nil {
 	log.Fatal(err)
 }
