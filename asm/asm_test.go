@@ -70,6 +70,14 @@ func TestAssemble(t *testing.T) {
 		{"trap code too big", "trap 0x40", nil, true},
 		{"trap no operand", "trap", nil, true},
 		{"trap a register", "trap a", nil, true},
+		// push / pop (a–h only for now)
+		{"push a", "push a", []byte{0xD0}, false},
+		{"push h", "push h", []byte{0xD7}, false},
+		{"pop a", "pop a", []byte{0xE0}, false},
+		{"pop c", "pop c", []byte{0xE2}, false},
+		{"push pair not yet", "push ab", nil, true},
+		{"push sp not in manual", "push sp", nil, true},
+		{"pop no operand", "pop", nil, true},
 	}
 
 	for _, tt := range tests {

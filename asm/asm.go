@@ -58,6 +58,10 @@ func assemble(src string, labels map[string]int, final bool) ([]byte, error) {
 			b, err = encodeBranch(line.Mnemonic, line.Operands, len(out), labels, final)
 		case "trap":
 			b, err = encodeTrap(line.Operands)
+		case "push":
+			b, err = encodePushPop(line.Mnemonic, 0xD0, line.Operands)
+		case "pop":
+			b, err = encodePushPop(line.Mnemonic, 0xE0, line.Operands)
 		default:
 			err = fmt.Errorf("%w %q", ErrUnknownMnemonic, line.Mnemonic)
 		}
