@@ -39,6 +39,8 @@ import (
 // 3E     | inc (NN) | 3 | Memory[NN]++ (wraps), NN low byte first; set Z, N; C untouched; no illegal forms | yes
 // 4E     | dec (NN) | 3 | Memory[NN]-- (wraps), NN low byte first; set Z, N; C untouched; no illegal forms | yes
 // F9     | trap T | 2 | T == 0x20: write a to Out, nil Out discards (our choice: emulator is the OS); T > 0x3F: IllegalInstructionError; other T: UnhandledTrapError (our choice: no trap table yet); PC unchanged on error; flags untouched | yes
+// D0–D7  | push r | 1 | box at SP = r, then SP−1 (SP points at the next free box, p. 8); SP wraps 0x0000→0xFFFF (no bounds check, p. 9); flags untouched | yes
+// E0–E7  | pop r  | 1 | SP+1, then r = box at SP (push in reverse); SP wraps 0xFFFF→0x0000 (no bounds check, p. 9); flags untouched (p. 47) | yes
 
 // Flag bits in PS.
 const (
@@ -270,6 +272,14 @@ func (c *CPU) Step() error {
 			return &UnhandledTrapError{Code: code, PC: c.PC}
 		}
 		c.PC += 2
+	case 0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7: // push r
+		c.Memory[c.SP] = c.R[op-0xD0] // write at the next free box
+		c.SP--                        // the box below is now the next free one
+		c.PC++
+	case 0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7: // pop r
+		c.SP++                        // move up to the last value pushed
+		c.R[op-0xE0] = c.Memory[c.SP] // the register receives it
+		c.PC++
 	default:
 		return &IllegalInstructionError{Opcode: op, PC: c.PC}
 	}

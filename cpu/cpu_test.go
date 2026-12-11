@@ -1770,3 +1770,86 @@ func TestStepTrapIllegal(t *testing.T) {
 		})
 	}
 }
+
+func TestStepPushR(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		op     byte
+		sp     uint16
+		wantSP uint16
+	}{
+		{"push a", 0xD0, 0x0205, 0x0204},
+		{"push b", 0xD1, 0x0204, 0x0203},
+		{"push h", 0xD7, 0x0206, 0x205},
+		{"push at 0x0000 wraps sp", 0xD0, 0x0000, 0xFFFF},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			for i := range c.R {
+				c.R[i] = byte(0x10 + i) // a=0x10, b=0x11 … h=0x17
+			}
+			want := c.R[tt.op-0xD0]
+			c.PC = 0x0100
+			c.Memory[0x0100] = tt.op
+			c.SP = tt.sp
+			c.PS = FlagZ | FlagN | FlagC // push must leave all three alone
+			if err := c.Step(); err != nil {
+				t.Fatal(err)
+			}
+			if c.Memory[tt.sp] != want {
+				t.Errorf("box 0x%04X = 0x%02X, want 0x%02X", tt.sp, c.Memory[tt.sp], want)
+			}
+			if c.SP != tt.wantSP {
+				t.Errorf("SP = 0x%04X, want 0x%04X", c.SP, tt.wantSP)
+			}
+			if c.PC != 0x0101 {
+				t.Errorf("PC = 0x%04X, want 0x0101", c.PC)
+			}
+			if c.PS != FlagZ|FlagN|FlagC {
+				t.Errorf("PS = %08b, want %08b unchanged", c.PS, FlagZ|FlagN|FlagC)
+			}
+		})
+	}
+}
+
+func TestStepPopR(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		op     byte
+		sp     uint16
+		wantSP uint16
+	}{
+		{"pop a", 0xE0, 0x0204, 0x0205},
+		{"pop c", 0xE2, 0x0203, 0x0204},
+		{"pop h", 0xE7, 0x0205, 0x206},
+		{"pop at 0xFFFF wraps sp", 0xE0, 0xFFFF, 0x0000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.PC = 0x0100
+			c.Memory[0x0100] = tt.op
+			c.Memory[tt.wantSP] = 0x99 // the value the last push left, one box above sp
+			c.SP = tt.sp
+			c.PS = FlagZ | FlagN | FlagC // pop r must leave all three alone
+			if err := c.Step(); err != nil {
+				t.Fatal(err)
+			}
+			if got := c.R[tt.op-0xE0]; got != 0x99 {
+				t.Errorf("register = 0x%02X, want 0x99", got)
+			}
+			if c.SP != tt.wantSP {
+				t.Errorf("SP = 0x%04X, want 0x%04X", c.SP, tt.wantSP)
+			}
+			if c.PC != 0x0101 {
+				t.Errorf("PC = 0x%04X, want 0x0101", c.PC)
+			}
+			if c.PS != FlagZ|FlagN|FlagC {
+				t.Errorf("PS = %08b, want %08b unchanged", c.PS, FlagZ|FlagN|FlagC)
+			}
+		})
+	}
+}
