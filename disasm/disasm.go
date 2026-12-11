@@ -23,6 +23,8 @@
 // 3E      | inc (NN)    | 3    | address, low byte first | yes
 // 4E      | dec (NN)    | 3    | address, low byte first | yes
 // F9      | trap T      | 2    | trap code 0x00–0x3F; above → error (our choice, matches asm) | yes
+// D0–D7   | push r      | 1    | none (reg in opcode); D8+ not yet (our choice) | yes
+// E0–E7   | pop r       | 1    | none (reg in opcode); E8+ not yet (our choice) | yes
 package disasm
 
 import (
@@ -188,6 +190,10 @@ func Decode(src []byte) (string, int, error) {
 			return "", 0, fmt.Errorf("trap: code 0x%02X out of range 0x00–0x3F", src[1])
 		}
 		return fmt.Sprintf("trap 0x%02X", src[1]), 2, nil
+	case 0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7: // push r
+		return "push " + RegName[src[0]-0xD0], 1, nil
+	case 0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7: // pop r
+		return "pop " + RegName[src[0]-0xE0], 1, nil
 	}
 	return "", 0, fmt.Errorf("unknown opcode 0x%02X", src[0])
 }

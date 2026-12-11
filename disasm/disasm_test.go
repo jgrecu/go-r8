@@ -95,6 +95,12 @@ func TestDisassemble(t *testing.T) {
 		{"trap code too big", []byte{0xF9, 0x40}, "", true},
 		{"trap truncated", []byte{0xF9}, "", true},
 		{"trap then halt", []byte{0xF9, 0x20, 0x00}, "trap 0x20\nhalt", false},
+		// push / pop (a–h only for now)
+		{"push a", []byte{0xD0}, "push a", false},
+		{"push h", []byte{0xD7}, "push h", false},
+		{"pop a", []byte{0xE0}, "pop a", false},
+		{"pop c", []byte{0xE2}, "pop c", false},
+		{"push pair not yet", []byte{0xD8}, "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

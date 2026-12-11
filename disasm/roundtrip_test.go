@@ -40,6 +40,8 @@ func TestRoundTrip(t *testing.T) {
 		"jmp 0x0010",
 		"jmp end\nend:",
 		"trap 0x20",
+		"push a",
+		"pop c",
 	}
 	for _, src := range sources {
 		t.Run(src, func(t *testing.T) {

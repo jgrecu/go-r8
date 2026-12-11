@@ -48,6 +48,8 @@ func TestRunsEverythingAsmSupports(t *testing.T) {
 		"jmp end\nend:",
 		// trap
 		"ld a, 0x48\ntrap 0x20",
+		// stack
+		"ld sp, 0x0200\npush a\npop c",
 	}
 	for _, src := range sources {
 		t.Run(src, func(t *testing.T) {
