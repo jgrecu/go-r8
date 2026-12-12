@@ -100,8 +100,8 @@ func TestDecode(t *testing.T) {
 			if in.Def == nil {
 				t.Fatal("Def = nil")
 			}
-			if in.Def.Mnemonic != tt.mnemonic {
-				t.Errorf("mnemonic = %q, want %q", in.Def.Mnemonic, tt.mnemonic)
+			if in.Def.Mnemonic() != tt.mnemonic {
+				t.Errorf("mnemonic = %q, want %q", in.Def.Mnemonic(), tt.mnemonic)
 			}
 			if !slices.Equal(in.Args, tt.args) {
 				t.Errorf("args = %+v, want %+v", in.Args, tt.args)
@@ -255,12 +255,12 @@ func checkDecoded(t *testing.T, b []byte, in isa.Inst, n int, err error) {
 	if n != in.Def.Size() || n > len(b) {
 		t.Errorf("Decode(% X): size %d, Def.Size() %d, input %d bytes", b, n, in.Def.Size(), len(b))
 	}
-	if len(in.Args) != len(in.Def.Args) {
-		t.Fatalf("Decode(% X): %d args, form has %d", b, len(in.Args), len(in.Def.Args))
+	if len(in.Args) != len(in.Def.Args()) {
+		t.Fatalf("Decode(% X): %d args, form has %d", b, len(in.Args), len(in.Def.Args()))
 	}
 	for i, a := range in.Args {
-		if a.Kind != in.Def.Args[i] {
-			t.Errorf("Decode(% X): arg %d kind %d, form says %d", b, i, a.Kind, in.Def.Args[i])
+		if a.Kind != in.Def.Args()[i] {
+			t.Errorf("Decode(% X): arg %d kind %d, form says %d", b, i, a.Kind, in.Def.Args()[i])
 		}
 		if !argOK(a) {
 			t.Errorf("Decode(% X): arg %d %+v out of range for its kind", b, i, a)

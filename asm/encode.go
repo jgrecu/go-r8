@@ -31,21 +31,24 @@ func encode(l Line, addr int, labels map[string]int, final bool) ([]byte, error)
 // reassembly test in roundtrip_test.go would fail otherwise.
 func match(forms []*isa.Def, ops []string) *isa.Def {
 	for _, d := range forms {
-		if len(d.Args) != len(ops) {
-			continue
-		}
-		ok := true
-		for i, k := range d.Args {
-			if !fits(k, ops[i]) {
-				ok = false
-				break
-			}
-		}
-		if ok {
+		if fitsAll(d.Args(), ops) {
 			return d
 		}
 	}
 	return nil
+}
+
+// fitsAll reports whether each operand text fits its kind, in order.
+func fitsAll(kinds []isa.Kind, ops []string) bool {
+	if len(kinds) != len(ops) {
+		return false
+	}
+	for i, k := range kinds {
+		if !fits(k, ops[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // fits reports whether operand text op has the shape kind k is written
@@ -82,7 +85,7 @@ func isLabel(op string) bool {
 // the instruction after this one, where branch offsets count from.
 func toArgs(d *isa.Def, ops []string, next int, labels map[string]int, final bool) ([]isa.Arg, error) {
 	args := make([]isa.Arg, len(ops))
-	for i, k := range d.Args {
+	for i, k := range d.Args() {
 		op := ops[i]
 		a := isa.Arg{Kind: k}
 		switch k {
@@ -97,19 +100,19 @@ func toArgs(d *isa.Def, ops []string, next int, labels map[string]int, final boo
 			a.Val = uint16(off)
 		case isa.Abs:
 			inside := strings.TrimSuffix(strings.TrimPrefix(op, "("), ")") // "(0xC000)" → "0xC000"
-			v, err := number(d.Mnemonic, inside, 16)
+			v, err := number(d.Mnemonic(), inside, 16)
 			if err != nil {
 				return nil, err
 			}
 			a.Val = v
 		case isa.Imm8, isa.Trap:
-			v, err := number(d.Mnemonic, op, 8)
+			v, err := number(d.Mnemonic(), op, 8)
 			if err != nil {
 				return nil, err
 			}
 			a.Val = v
 		case isa.Imm16, isa.Addr16, isa.Rel8:
-			v, err := valueOrLabel(d.Mnemonic, op, k, next, labels, final)
+			v, err := valueOrLabel(d.Mnemonic(), op, k, next, labels, final)
 			if err != nil {
 				return nil, err
 			}

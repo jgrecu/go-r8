@@ -1,14 +1,29 @@
 package isa
 
+import "slices"
+
 // Def is one instruction form from the opcode table (manual p. 19).
-// Args are in source order. For SpecByte, that order also fixes the
-// nibbles: the first register operand goes in the low nibble.
+// It is read-only: the only Defs are the table's, from Forms and Decode,
+// and its fields are reached through methods. Args are in source order.
+// For SpecByte, that order also fixes the nibbles: the first register
+// operand goes in the low nibble.
 type Def struct {
-	Mnemonic string
-	Op       byte // opcode, or the base opcode for OpReg
-	Args     []Kind
-	Enc      Enc
+	mnemonic string
+	op       byte // opcode, or the base opcode for OpReg
+	args     []Kind
+	enc      Enc
 }
+
+// Mnemonic returns the form's mnemonic, such as "ld".
+func (d *Def) Mnemonic() string { return d.mnemonic }
+
+// Op returns the form's opcode, or for OpReg its base opcode: the opcode
+// for register ID 0 of the operand's kind.
+func (d *Def) Op() byte { return d.op }
+
+// Args returns the form's operand kinds in source order. The slice is
+// a copy: changing it doesn't change the form.
+func (d *Def) Args() []Kind { return slices.Clone(d.args) }
 
 var defs = []Def{
 	{"halt", 0x00, nil, Implied},
@@ -54,10 +69,10 @@ var defs = []Def{
 // (1 for Imm8, Rel8, Trap and Idx; 2 for Imm16, Addr16 and Abs).
 func (d *Def) Size() int {
 	n := 1 // opcode
-	if d.Enc == SpecByte || d.Enc == RegByte {
+	if d.enc == SpecByte || d.enc == RegByte {
 		n++
 	}
-	for _, k := range d.Args {
+	for _, k := range d.args {
 		switch k {
 		case Imm8, Rel8, Trap, Idx:
 			n++
@@ -78,14 +93,14 @@ var byMnemonic = map[string][]*Def{}
 func init() {
 	for i := range defs {
 		d := &defs[i]
-		byMnemonic[d.Mnemonic] = append(byMnemonic[d.Mnemonic], d)
-		if d.Enc != OpReg {
-			byOp[d.Op] = append(byOp[d.Op], d)
+		byMnemonic[d.mnemonic] = append(byMnemonic[d.mnemonic], d)
+		if d.enc != OpReg {
+			byOp[d.op] = append(byOp[d.op], d)
 			continue
 		}
-		first, last := regRange(d.Args)
+		first, last := regRange(d.args)
 		for r := first; r <= last; r++ {
-			byOp[d.Op+byte(r)] = append(byOp[d.Op+byte(r)], d)
+			byOp[d.op+byte(r)] = append(byOp[d.op+byte(r)], d)
 		}
 	}
 }

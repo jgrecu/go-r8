@@ -33,7 +33,7 @@ func Decode(b []byte) (Inst, int, error) {
 	first := forms[0]
 	size := first.Size()
 	if len(b) < size {
-		return Inst{}, 0, fmt.Errorf("%s: %w: need %d bytes, have %d", first.Mnemonic, ErrTruncated, size, len(b))
+		return Inst{}, 0, fmt.Errorf("%s: %w: need %d bytes, have %d", first.mnemonic, ErrTruncated, size, len(b))
 	}
 	for _, d := range forms {
 		if args, ok := decodeArgs(d, b[:size]); ok {
@@ -42,7 +42,7 @@ func Decode(b []byte) (Inst, int, error) {
 	}
 	// Only forms with a specifier, register or trap-code byte can reject
 	// their operands, and that byte always follows the opcode.
-	return Inst{}, 0, fmt.Errorf("%s: %w 0x%02X", first.Mnemonic, ErrIllegal, b[1])
+	return Inst{}, 0, fmt.Errorf("%s: %w 0x%02X", first.mnemonic, ErrIllegal, b[1])
 }
 
 // decodeArgs reads d's operands from b, which holds exactly d.Size()
@@ -50,8 +50,8 @@ func Decode(b []byte) (Inst, int, error) {
 // allows.
 func decodeArgs(d *Def, b []byte) ([]Arg, bool) {
 	regs, pos := regIDs(d, b) // register IDs in operand order; pos: next unread byte
-	args := make([]Arg, len(d.Args))
-	for i, k := range d.Args {
+	args := make([]Arg, len(d.args))
+	for i, k := range d.args {
 		a := Arg{Kind: k}
 		switch k {
 		case R8, R16, Ind, Idx:
@@ -81,9 +81,9 @@ func decodeArgs(d *Def, b []byte) ([]Arg, bool) {
 // regIDs returns the register IDs that d's encoding carries, in operand
 // order, and the index of the first byte after them.
 func regIDs(d *Def, b []byte) ([]Reg, int) {
-	switch d.Enc {
+	switch d.enc {
 	case OpReg:
-		return []Reg{Reg(b[0] - d.Op)}, 1
+		return []Reg{Reg(b[0] - d.op)}, 1
 	case SpecByte:
 		return []Reg{Reg(b[1] & 0x0F), Reg(b[1] >> 4)}, 2 // first operand low nibble
 	case RegByte:

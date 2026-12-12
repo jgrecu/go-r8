@@ -37,13 +37,13 @@ func Decode(src []byte) (string, int, error) {
 // "ld c, (ef+0x01)".
 func format(in isa.Inst) string {
 	if len(in.Args) == 0 {
-		return in.Def.Mnemonic
+		return in.Def.Mnemonic()
 	}
 	parts := make([]string, len(in.Args))
 	for i, a := range in.Args {
 		parts[i] = formatArg(a)
 	}
-	return in.Def.Mnemonic + " " + strings.Join(parts, ", ")
+	return in.Def.Mnemonic() + " " + strings.Join(parts, ", ")
 }
 
 // formatArg writes one operand the way the assembler reads it back.
