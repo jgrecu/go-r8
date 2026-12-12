@@ -99,7 +99,7 @@ loop:   dec a        ; decrement A
 * `name:` defines a label at the address of the next instruction. Addresses start at 0. Label names are case-sensitive.
 * A branch that names a label assembles to that label's offset. Any 16-bit operand can name one too, as in the manual: `jmp end`, `ld cd, table` and `ld counter, a` assemble the label's address. Other operands, such as 8-bit values, trap codes and `(NN)`, take numbers only.
 * Lowercase register names (`a`–`h`, `ab`–`gh`, `sp`) always mean the register, so they can't be used as labels: `jmp a` is an error. `A` is a valid label.
-* Each error message starts with the line number, for example `line 3: undefined label lop`. Label errors use the manual's wording: `undefined label NAME`, and for a branch whose target is more than one byte away, `displacement out of range: 0xEEFE` (the displacement as a 16-bit value).
+* Each error message starts with the line number, for example `line 3: undefined label lop`. Label errors use the manual's wording: `undefined label NAME`, and for a branch whose target is outside -128 to +127 bytes from the next instruction, `displacement out of range: 0xEEFE` (the displacement as a 16-bit value).
 
 ### Commands
 
