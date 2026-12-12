@@ -72,9 +72,13 @@ func (d *Def) Size() int {
 // one slot per register its kind allows (R8: A–H, R16: AB–SP).
 var byOp [256][]*Def
 
+// byMnemonic lists each mnemonic's forms in table order.
+var byMnemonic = map[string][]*Def{}
+
 func init() {
 	for i := range defs {
 		d := &defs[i]
+		byMnemonic[d.Mnemonic] = append(byMnemonic[d.Mnemonic], d)
 		if d.Enc != OpReg {
 			byOp[d.Op] = append(byOp[d.Op], d)
 			continue

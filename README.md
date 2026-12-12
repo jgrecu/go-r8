@@ -45,12 +45,12 @@ The repository has two packages, asm (text ⇄ bytes) and cpu (runs bytes), plus
 | `halt` | `0x00` | | stop execution |
 | `nop` | `0x01` | | do nothing |
 | `ld R, N` | `0x10`–`0x17` | byte | load byte N into register R |
-| `ld RR, NN` | `0x18`–`0x1B` | word | load word NN into pair RR |
-| `ld sp, NN` | `0x1C` | word | load word NN into sp |
+| `ld RR, NN` | `0x18`–`0x1B` | word or label | load word NN into pair RR |
+| `ld sp, NN` | `0x1C` | word or label | load word NN into sp |
 | `ld R, (RR)` | `0x1D` | | load byte at address in RR into R |
 | `ld R1, R2` | `0x1E` | | copy register R2 into R1 (8-bit or 16-bit) |
 | `ld R, (RR+N)` | `0x1F` | byte offset | load byte at address in RR + N into R |
-| `ld NN, R` | `0x20`–`0x27` | address | store register R at 16-bit address NN |
+| `ld NN, R` | `0x20`–`0x27` | address or label | store register R at 16-bit address NN |
 | `ld (RR), R` | `0x28` | | store register R at address in RR |
 | `ld (RR), N` | `0x29` | byte | store byte N at address in RR |
 | `ld (RR+N), R` | `0x2F` | byte offset | store register R at address in RR + N |
@@ -97,7 +97,8 @@ loop:   dec a        ; decrement A
 * Whitespace only separates tokens, and commas separate operands with or without spaces.
 * As in the R8 manual, numbers must be `0x`-prefixed hex (`0x0A`). A raw branch offset is a two's complement byte, so `0xFD` means -3.
 * `name:` defines a label at the address of the next instruction. Addresses start at 0. Label names are case-sensitive.
-* A branch that names a label assembles to that label's offset. A `jmp` that names one assembles to its address.
+* A branch that names a label assembles to that label's offset. Any 16-bit operand can name one too, as in the manual: `jmp end`, `ld cd, table` and `ld counter, a` assemble the label's address. Other operands, such as 8-bit values, trap codes and `(NN)`, take numbers only.
+* Lowercase register names (`a`–`h`, `ab`–`gh`, `sp`) always mean the register, so they can't be used as labels: `jmp a` is an error. `A` is a valid label.
 * Each error message starts with the line number, for example `line 3: bne: unknown label "lop"`.
 
 ### Commands

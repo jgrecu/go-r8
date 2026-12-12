@@ -78,6 +78,20 @@ func TestAssemble(t *testing.T) {
 		{"push pair not yet", "push ab", nil, true},
 		{"push sp not in manual", "push sp", nil, true},
 		{"pop no operand", "pop", nil, true},
+		// jmp numbers, from the old encodeJmp tests
+		{"jmp too big", "jmp 0x10000", nil, true},
+		{"jmp no operand", "jmp", nil, true},
+		// labels in a 16-bit context (manual p. 56)
+		{"ld RR, label", "ld cd, data\nhalt\ndata:", []byte{0x19, 0x04, 0x00, 0x00}, false},
+		{"ld sp, label", "ld sp, top\ntop: halt", []byte{0x1C, 0x03, 0x00, 0x00}, false},
+		{"ld label, R", "ld x, a\nx: halt", []byte{0x20, 0x03, 0x00, 0x00}, false},
+		{"ld RR, unknown label", "ld cd, nowhere", nil, true},
+		{"label in an 8-bit context", "x: ld a, x", nil, true},
+		{"label as a trap code", "x: trap x", nil, true},
+		{"label as (NN): numbers only", "x: inc (x)", nil, true},
+		// a lowercase register name is always the register (our choice; manual silent)
+		{"register name is not a label", "a: nop\njmp a", nil, true},
+		{"uppercase register name is a label", "A: nop\njmp A", []byte{0x01, 0xF7, 0x00, 0x00}, false},
 	}
 
 	for _, tt := range tests {
