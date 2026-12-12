@@ -126,7 +126,7 @@ func toArgs(d *isa.Def, ops []string, next int, labels map[string]int, final boo
 // valueOrLabel reads a number or a label reference for kind k.
 func valueOrLabel(mn, op string, k isa.Kind, next int, labels map[string]int, final bool) (uint16, error) {
 	if isLabel(op) {
-		return labelValue(mn, op, k, next, labels, final)
+		return labelValue(op, k, next, labels, final)
 	}
 	bits := 16
 	if k == isa.Rel8 {
@@ -139,11 +139,11 @@ func valueOrLabel(mn, op string, k isa.Kind, next int, labels map[string]int, fi
 // the label's address for a 16-bit operand, or for a branch (Rel8) its
 // signed offset from next. In pass 1 an undefined label gives 0, a
 // placeholder: an instruction's size doesn't depend on its values.
-func labelValue(mn, label string, k isa.Kind, next int, labels map[string]int, final bool) (uint16, error) {
+func labelValue(label string, k isa.Kind, next int, labels map[string]int, final bool) (uint16, error) {
 	target, ok := labels[label]
 	if !ok {
 		if final {
-			return 0, fmt.Errorf("%s: unknown label %q", mn, label)
+			return 0, fmt.Errorf("undefined label %s", label) // manual p. 56
 		}
 		return 0, nil
 	}
@@ -152,7 +152,7 @@ func labelValue(mn, label string, k isa.Kind, next int, labels map[string]int, f
 	}
 	dist := target - next
 	if dist < -128 || dist > 127 {
-		return 0, fmt.Errorf("%s: %q is %d bytes away, too far (use jmp)", mn, label, dist)
+		return 0, fmt.Errorf("displacement out of range: 0x%04X", uint16(dist)) // manual p. 56
 	}
 	return uint16(byte(int8(dist))), nil
 }
