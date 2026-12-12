@@ -2,6 +2,7 @@ package asm
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 )
 
@@ -102,6 +103,30 @@ func TestAssemble(t *testing.T) {
 			}
 			if !bytes.Equal(got, tt.want) {
 				t.Errorf("got % X, want % X", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestAssembleLabelErrorText pins the full messages: the line number,
+// then the manual's wording (p. 56). The first is the README's example.
+func TestAssembleLabelErrorText(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		src  string
+		want string
+	}{
+		{"README example", "ld a, 0x0A\nloop: dec a\nbne lop\nhalt", "line 3: undefined label lop"},
+		{"jmp", "jmp BOGUS", "line 1: undefined label BOGUS"},
+		{"branch too far", "bra far\n" + strings.Repeat("nop\n", 128) + "far: halt", "line 1: displacement out of range: 0x0080"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := Assemble(tt.src)
+			if err == nil || err.Error() != tt.want {
+				t.Errorf("err = %v, want %q", err, tt.want)
 			}
 		})
 	}

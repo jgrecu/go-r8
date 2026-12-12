@@ -39,7 +39,7 @@ func TestLabelValue(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := labelValue("op", tt.label, tt.kind, tt.next, tt.labels, tt.final)
+			got, err := labelValue(tt.label, tt.kind, tt.next, tt.labels, tt.final)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -50,11 +50,35 @@ func TestLabelValue(t *testing.T) {
 	}
 }
 
-// TestLabelValueUnknownText keeps the message the README shows.
-func TestLabelValueUnknownText(t *testing.T) {
+// TestLabelValueErrorText pins the manual's wording for label errors
+// (p. 56): "undefined label BOGUS" and "displacement out of range:
+// 0xEEFE", the displacement printed as a 16-bit value. Assemble adds the
+// "line N: " prefix; the manual shows no mnemonic and no quotes.
+func TestLabelValueErrorText(t *testing.T) {
 	t.Parallel()
-	_, err := labelValue("bne", "lop", isa.Rel8, 2, map[string]int{}, true)
-	if want := `bne: unknown label "lop"`; err == nil || err.Error() != want {
-		t.Errorf("err = %v, want %q", err, want)
+	tests := []struct {
+		name   string
+		kind   isa.Kind
+		label  string
+		next   int
+		labels map[string]int
+		want   string
+	}{
+		{"undefined, branch", isa.Rel8, "lop", 2, map[string]int{}, "undefined label lop"},
+		{"undefined, jmp", isa.Addr16, "BOGUS", 3, map[string]int{}, "undefined label BOGUS"},
+		{"undefined, ld RR", isa.Imm16, "table", 3, map[string]int{}, "undefined label table"},
+		// The manual's example: from 0x1102 back to 0x0000 is -0x1102.
+		{"manual's example", isa.Rel8, "x", 0x1102, map[string]int{"x": 0}, "displacement out of range: 0xEEFE"},
+		{"forward one too far", isa.Rel8, "x", 2, map[string]int{"x": 130}, "displacement out of range: 0x0080"},
+		{"back one too far", isa.Rel8, "x", 129, map[string]int{"x": 0}, "displacement out of range: 0xFF7F"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := labelValue(tt.label, tt.kind, tt.next, tt.labels, true)
+			if err == nil || err.Error() != tt.want {
+				t.Errorf("err = %v, want %q", err, tt.want)
+			}
+		})
 	}
 }
