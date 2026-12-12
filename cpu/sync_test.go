@@ -1,69 +1,121 @@
 package cpu_test
 
 import (
+	"errors"
+	"fmt"
 	"testing"
 
-	"github.com/jgrecu/go-r8/asm"
 	"github.com/jgrecu/go-r8/cpu"
+	"github.com/jgrecu/go-r8/isa"
 )
 
-// TestRunsEverythingAsmSupports assembles one program per instruction kind,
-// adds halt, and runs it. A red row means asm emits bytes the CPU won't run.
-// Adding an instruction to asm? Add a line here too.
-func TestRunsEverythingAsmSupports(t *testing.T) {
+// TestCPUAgreesWithISA runs one Step on every opcode with every second
+// byte and checks the CPU agrees with the isa table: what isa rejects,
+// Step rejects as illegal; what isa decodes, Step runs, moving PC by the
+// instruction's size (or to a branch or jump target).
+//
+// The second byte is the only one that carries registers or a trap
+// code, so 256 × 256 inputs cover every legal and illegal form. Adding
+// an instruction to the table without a case in Step fails here.
+func TestCPUAgreesWithISA(t *testing.T) {
 	t.Parallel()
-	sources := []string{
-		// registers
-		"nop",
-		"inc c",
-		"dec e",
-		"inc ab",
-		"dec cd",
-		"inc sp",
-		"dec sp",
-		"ld a, 0x10",
-		"ld cd, 0xCAFE",
-		"ld sp, 0x0200",
-		"ld a, d",
-		"ld ab, ef",
-		// memory
-		"ld c, (ab)",
-		"ld b, (cd+0x03)",
-		"ld cd, 0xC000\nld (cd), e",
-		"ld ef, 0xC000\nld (ef+0x0A), d",
-		"ld 0xC000, a",
-		"ld cd, 0xC000\nld (cd), 0x07",
-		"ld cd, 0xC000\ninc (cd)",
-		"ld ef, 0xC000\ndec (ef)",
-		"inc (0xC000)",
-		"dec (0xC000)",
-		// branches and jmp
-		"bra end\nend:",
-		"beq end\nend:",
-		"bne end\nend:",
-		"bcs end\nend:",
-		"bcc end\nend:",
-		"bmi end\nend:",
-		"bpl end\nend:",
-		"jmp end\nend:",
-		// trap
-		"ld a, 0x48\ntrap 0x20",
-		// stack
-		"ld sp, 0x0200\npush a\npop c",
+
+	// With every register zero, any write lands below 0x0100: a pointer
+	// is 0x0000, an Idx offset or an NN of 0x00b1 is at most 0xFF, and
+	// push writes at SP = 0. So no instruction overwrites itself.
+	const start = 0x0100
+	const maxFailures = 20 // a broken Step would otherwise report thousands
+
+	c := new(cpu.CPU) // reused: clearing 64 KiB beats allocating it 65,536 times
+	failures := 0
+	for op := range 256 {
+		for b1 := range 256 {
+			b := []byte{byte(op), byte(b1), 0x00, 0x00}
+			*c = cpu.CPU{}
+			if err := c.LoadProgram(b, start); err != nil {
+				t.Fatal(err)
+			}
+			in, n, decErr := isa.Decode(b)
+			stepErr := step(c)
+			if msg := disagreement(c, start, in, n, decErr, stepErr); msg != "" {
+				t.Errorf("% X: %s", b[:max(n, 2)], msg)
+				if failures++; failures == maxFailures {
+					t.Fatal("too many failures, stopping")
+				}
+			}
+		}
 	}
-	for _, src := range sources {
-		t.Run(src, func(t *testing.T) {
-			prog, err := asm.Assemble(src + "\nhalt")
-			if err != nil {
-				t.Fatalf("assemble: %v", err)
-			}
-			var c cpu.CPU
-			if err := c.LoadProgram(prog, 0x0000); err != nil {
-				t.Fatalf("load: %v", err)
-			}
-			if err := c.RunN(100); err != nil { // nil only if it halted
-				t.Fatalf("run % X: %v", prog, err)
-			}
-		})
+}
+
+// disagreement returns why the CPU's Step and isa's Decode disagree about
+// one instruction at start, or "" if they agree.
+func disagreement(c *cpu.CPU, start uint16, in isa.Inst, n int, decErr, stepErr error) string {
+	if decErr != nil { // isa says it isn't an instruction
+		switch {
+		case !isErr[*cpu.IllegalInstructionError](stepErr):
+			return "isa: " + decErr.Error() + "; Step: " + errText(stepErr) + ", want IllegalInstructionError"
+		case c.PC != start:
+			return "illegal, but Step moved PC"
+		}
+		return ""
 	}
+
+	// isa decoded it: Step must run it.
+	if isErr[*cpu.UnhandledTrapError](stepErr) {
+		if in.Def.Mnemonic != "trap" {
+			return in.Def.Mnemonic + ": unexpected UnhandledTrapError"
+		}
+		if c.PC != start {
+			return "unhandled trap, but Step moved PC"
+		}
+		return "" // a legal code with no handler yet (our choice)
+	}
+	if stepErr != nil {
+		return in.Def.Mnemonic + ": isa decodes it, but Step: " + stepErr.Error()
+	}
+	if c.Halted != (in.Def.Mnemonic == "halt") {
+		return in.Def.Mnemonic + ": Halted is wrong"
+	}
+
+	next := start + uint16(n)
+	switch {
+	case in.Def.Mnemonic == "jmp":
+		if c.PC != in.Args[0].Val {
+			return "jmp: PC is not the target"
+		}
+	case len(in.Args) == 1 && in.Args[0].Kind == isa.Rel8: // a branch: taken or not, by the flags
+		taken := next + uint16(int8(byte(in.Args[0].Val)))
+		if c.PC != next && c.PC != taken {
+			return in.Def.Mnemonic + ": PC is neither the next instruction nor the target"
+		}
+	default:
+		if c.PC != next {
+			return in.Def.Mnemonic + ": PC did not move by the instruction's size"
+		}
+	}
+	return ""
+}
+
+// step runs c.Step, turning a panic into an error so the sweep reports
+// the bytes that caused it and carries on.
+func step(c *cpu.CPU) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("Step panicked: %v", r)
+		}
+	}()
+	return c.Step()
+}
+
+// isErr reports whether err wraps an error of type E.
+func isErr[E error](err error) bool {
+	_, ok := errors.AsType[E](err)
+	return ok
+}
+
+func errText(err error) string {
+	if err == nil {
+		return "nil"
+	}
+	return err.Error()
 }
