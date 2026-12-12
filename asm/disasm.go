@@ -32,6 +32,8 @@ import (
 	"encoding/binary"
 	"fmt"
 	"strings"
+
+	"github.com/jgrecu/go-r8/isa"
 )
 
 func Disassemble(src []byte) (string, error) {
@@ -57,23 +59,23 @@ func Decode(src []byte) (string, int, error) {
 		return "nop", 1, nil
 	case 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x3C: // inc r/rr
 		id := src[0] - 0x30
-		return "inc " + RegName[id], 1, nil
+		return "inc " + isa.Reg(id).String(), 1, nil
 	case 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C: // dec r/rr
 		id := src[0] - 0x40
-		return "dec " + RegName[id], 1, nil
+		return "dec " + isa.Reg(id).String(), 1, nil
 	case 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17: // ld r, N
 		if len(src) < 2 {
 			return "", 0, fmt.Errorf("ld r, N: missing value byte")
 		}
 		id := src[0] - 0x10
-		return fmt.Sprintf("ld %s, 0x%02X", RegName[id], src[1]), 2, nil
+		return fmt.Sprintf("ld %s, 0x%02X", isa.Reg(id), src[1]), 2, nil
 	case 0x18, 0x19, 0x1A, 0x1B, 0x1C: // ld rr, nn
 		if len(src) < 3 {
 			return "", 0, fmt.Errorf("ld rr, NN: needs 3 bytes")
 		}
 		id := src[0] - 0x10
 		val := binary.LittleEndian.Uint16(src[1:3])
-		return fmt.Sprintf("ld %s, 0x%04X", RegName[id], val), 3, nil
+		return fmt.Sprintf("ld %s, 0x%04X", isa.Reg(id), val), 3, nil
 	case 0x1E: // ld R1, R2
 		if len(src) < 2 {
 			return "", 0, fmt.Errorf("ld R1, R2: missing destination")
@@ -84,7 +86,7 @@ func Decode(src []byte) (string, int, error) {
 		}
 
 		spec := src[1]
-		if is8(spec>>4) != is8(spec&0x0F) {
+		if isa.Reg(spec>>4).Is8() != isa.Reg(spec&0x0F).Is8() {
 			return "", 0, fmt.Errorf("ld R1, R2: mixed sizes in spec byte 0x%02X", spec)
 		}
 
@@ -131,7 +133,7 @@ func Decode(src []byte) (string, int, error) {
 		}
 		id := src[0] - 0x20
 		addr := binary.LittleEndian.Uint16(src[1:3])
-		return fmt.Sprintf("ld 0x%04X, %s", addr, RegName[id]), 3, nil
+		return fmt.Sprintf("ld 0x%04X, %s", addr, isa.Reg(id)), 3, nil
 	case 0x29: // ld (RR), N
 		if len(src) < 3 {
 			return "", 0, fmt.Errorf("ld (RR), N: needs 3 bytes")
@@ -192,9 +194,9 @@ func Decode(src []byte) (string, int, error) {
 		}
 		return fmt.Sprintf("trap 0x%02X", src[1]), 2, nil
 	case 0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7: // push r
-		return "push " + RegName[src[0]-0xD0], 1, nil
+		return "push " + isa.Reg(src[0]-0xD0).String(), 1, nil
 	case 0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7: // pop r
-		return "pop " + RegName[src[0]-0xE0], 1, nil
+		return "pop " + isa.Reg(src[0]-0xE0).String(), 1, nil
 	}
 	return "", 0, fmt.Errorf("unknown opcode 0x%02X", src[0])
 }

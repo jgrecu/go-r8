@@ -14,6 +14,7 @@ import (
 
 	"github.com/jgrecu/go-r8/asm"
 	"github.com/jgrecu/go-r8/cpu"
+	"github.com/jgrecu/go-r8/isa"
 )
 
 func main() {
@@ -75,7 +76,7 @@ func status(c *cpu.CPU) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "CPU state: PC: %04X  ", c.PC)
 	for r, v := range c.R {
-		fmt.Fprintf(&b, "%s: %02X  ", strings.ToUpper(asm.RegName[r]), v)
+		fmt.Fprintf(&b, "%s: %02X  ", strings.ToUpper(isa.Reg(r).String()), v)
 	}
 	fmt.Fprintf(&b, "PS: %s  Next op: %s", flags(c.PS), next(c))
 	return b.String()

@@ -15,13 +15,13 @@ func encodeIncDec(mn string, base byte, ops []string) ([]byte, error) {
 
 	switch classify(ops[0]) {
 	case Reg8, Reg16:
-		return []byte{base + regID[ops[0]]}, nil
+		return []byte{base + regID(ops[0])}, nil
 	case Indirect:
 		reg, _, err := memOperand(ops[0]) // "(cd)" → "cd"; "(a)" → error
 		if err != nil {
 			return nil, err
 		}
-		return []byte{base + 0x0D, regID[reg]}, nil
+		return []byte{base + 0x0D, regID(reg)}, nil
 	case Absolute:
 		inside := strings.TrimSuffix(strings.TrimPrefix(ops[0], "("), ")") // "(0xC000)" → "0xC000"
 		v, err := strconv.ParseUint(inside, 0, 16)
