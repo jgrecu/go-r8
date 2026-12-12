@@ -9,17 +9,17 @@ func TestParseLine(t *testing.T) {
 	tests := []struct {
 		name    string
 		src     string
-		want    Line
+		want    sourceLine
 		wantErr bool
 	}{
-		{"ld r, N", "ld e, 0x09", Line{Mnemonic: "ld", Operands: []string{"e", "0x09"}}, false},
-		{"ld a, e", "ld a, e", Line{Mnemonic: "ld", Operands: []string{"a", "e"}}, false},
-		{"ld a , e", "ld a , e", Line{Mnemonic: "ld", Operands: []string{"a", "e"}}, false},
-		{" ld a , e ", " ld a , e ", Line{Mnemonic: "ld", Operands: []string{"a", "e"}}, false},
-		{"ld a,e", "ld a,e", Line{Mnemonic: "ld", Operands: []string{"a", "e"}}, false},
-		{"ld b,(sp+0x02)", "ld b,(sp+0x02)", Line{Mnemonic: "ld", Operands: []string{"b", "(sp+0x02)"}}, false},
-		{"loop: ld a, e", "loop: ld a, e", Line{Label: "loop", Mnemonic: "ld", Operands: []string{"a", "e"}}, false},
-		{"loop:", "loop:", Line{Label: "loop"}, false},
+		{"ld r, N", "ld e, 0x09", sourceLine{Mnemonic: "ld", Operands: []string{"e", "0x09"}}, false},
+		{"ld a, e", "ld a, e", sourceLine{Mnemonic: "ld", Operands: []string{"a", "e"}}, false},
+		{"ld a , e", "ld a , e", sourceLine{Mnemonic: "ld", Operands: []string{"a", "e"}}, false},
+		{" ld a , e ", " ld a , e ", sourceLine{Mnemonic: "ld", Operands: []string{"a", "e"}}, false},
+		{"ld a,e", "ld a,e", sourceLine{Mnemonic: "ld", Operands: []string{"a", "e"}}, false},
+		{"ld b,(sp+0x02)", "ld b,(sp+0x02)", sourceLine{Mnemonic: "ld", Operands: []string{"b", "(sp+0x02)"}}, false},
+		{"loop: ld a, e", "loop: ld a, e", sourceLine{Label: "loop", Mnemonic: "ld", Operands: []string{"a", "e"}}, false},
+		{"loop:", "loop:", sourceLine{Label: "loop"}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
