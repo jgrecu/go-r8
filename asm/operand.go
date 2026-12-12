@@ -1,6 +1,10 @@
 package asm
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/jgrecu/go-r8/isa"
+)
 
 type Kind int
 
@@ -15,8 +19,8 @@ const (
 )
 
 func classify(op string) Kind {
-	if id, ok := regID[op]; ok {
-		if id <= 7 {
+	if r, ok := isa.ParseReg(op); ok {
+		if r.Is8() {
 			return Reg8
 		}
 		return Reg16

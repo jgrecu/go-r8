@@ -17,7 +17,7 @@ func encodeLd(ops []string) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("ld %s: bad 8-bit value %q: %w", ops[0], ops[1], err)
 		}
-		return []byte{0x10 + regID[ops[0]], byte(v)}, nil
+		return []byte{0x10 + regID(ops[0]), byte(v)}, nil
 	case k1 == k2 && (k1 == Reg8 || k1 == Reg16):
 		return []byte{0x1E, specByte(ops[1], ops[0])}, nil
 	case k1 == Reg16 && k2 == Imm:
@@ -25,7 +25,7 @@ func encodeLd(ops []string) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("ld %s: bad 16-bit value %q: %w", ops[0], ops[1], err)
 		}
-		return []byte{0x10 + regID[ops[0]], byte(v), byte(v >> 8)}, nil
+		return []byte{0x10 + regID(ops[0]), byte(v), byte(v >> 8)}, nil
 	case k1 == Reg8 && k2 == Indirect:
 		reg, _, err := memOperand(ops[1])
 		if err != nil {
@@ -55,7 +55,7 @@ func encodeLd(ops []string) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("ld: bad address %q: %w", ops[0], err)
 		}
-		return []byte{0x20 + regID[ops[1]], byte(v), byte(v >> 8)}, nil
+		return []byte{0x20 + regID(ops[1]), byte(v), byte(v >> 8)}, nil
 	case k1 == Indirect && k2 == Imm:
 		reg, _, err := memOperand(ops[0])
 		if err != nil {
@@ -65,7 +65,7 @@ func encodeLd(ops []string) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("ld %s: bad 8-bit value %q: %w", ops[0], ops[1], err)
 		}
-		return []byte{0x29, regID[reg], byte(v)}, nil
+		return []byte{0x29, regID(reg), byte(v)}, nil
 	}
 	return nil, fmt.Errorf("unsupported ld operands %q", ops)
 }

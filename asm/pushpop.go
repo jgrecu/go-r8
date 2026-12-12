@@ -11,5 +11,5 @@ func encodePushPop(mn string, base byte, ops []string) ([]byte, error) {
 	if classify(ops[0]) != Reg8 {
 		return nil, fmt.Errorf("%s: only a–h for now, got %q", mn, ops[0])
 	}
-	return []byte{base + regID[ops[0]]}, nil
+	return []byte{base + regID(ops[0])}, nil
 }
