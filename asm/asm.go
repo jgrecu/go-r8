@@ -30,8 +30,7 @@ func assemble(src string, labels map[string]int, final bool) ([]byte, error) {
 			continue
 		}
 
-		code, _, _ := strings.Cut(text, ";") // cut out comments
-		line, err := parseLine(code)
+		line, err := parseLine(text) // also cuts the comment
 		if err != nil {
 			return nil, fmt.Errorf("line %d: %w", i+1, err)
 		}
