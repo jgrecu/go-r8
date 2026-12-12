@@ -12,8 +12,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/jgrecu/go-r8/cpu"
 	"github.com/jgrecu/go-r8/asm"
+	"github.com/jgrecu/go-r8/cpu"
 )
 
 func main() {
