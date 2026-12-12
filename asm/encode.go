@@ -10,7 +10,7 @@ import (
 
 // encode turns one instruction line into machine code. addr is where
 // the instruction will sit; labels and final are as in assemble.
-func encode(l Line, addr int, labels map[string]int, final bool) ([]byte, error) {
+func encode(l sourceLine, addr int, labels map[string]int, final bool) ([]byte, error) {
 	forms := isa.Forms(l.Mnemonic)
 	if forms == nil {
 		return nil, fmt.Errorf("%w %q", ErrUnknownMnemonic, l.Mnemonic)

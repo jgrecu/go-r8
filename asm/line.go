@@ -4,14 +4,16 @@ import (
 	"strings"
 )
 
-type Line struct {
+// sourceLine is one line of assembly source, split into an optional
+// label, a mnemonic and its operands, with comments already removed.
+type sourceLine struct {
 	Label    string
 	Mnemonic string
 	Operands []string
 }
 
-func parseLine(s string) (Line, error) {
-	var l Line
+func parseLine(s string) (sourceLine, error) {
+	var l sourceLine
 	s = strings.TrimSpace(s)
 
 	if label, rest, found := strings.Cut(s, ":"); found {
