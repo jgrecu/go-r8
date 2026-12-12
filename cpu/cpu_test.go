@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"testing"
+
+	"github.com/jgrecu/go-r8/isa"
 )
 
 func TestRunStopsAtHalt(t *testing.T) {
@@ -857,9 +859,9 @@ func TestStepLdR1R2Pairs(t *testing.T) {
 	tests := []struct {
 		name   string
 		spec   byte
-		src    byte   // source pair ID
-		dst    byte   // target pair ID
-		val    uint16 // value in the source before the step
+		src    isa.Reg // source pair ID
+		dst    isa.Reg // target pair ID
+		val    uint16  // value in the source before the step
 		wantPS byte
 	}{
 		{"ld cd, ef: 0xFFFF sets N", 0xA9, 0xA, 0x9, 0xFFFF, FlagN | FlagC},
@@ -944,10 +946,10 @@ func TestStepLdRInd(t *testing.T) {
 	tests := []struct {
 		name   string
 		spec   byte
-		ptr    byte   // pointer register ID (pair or sp)
-		addr   uint16 // address held in the pointer
-		val    byte   // byte in memory at addr
-		dst    byte   // target register ID, a–h
+		ptr    isa.Reg // pointer register ID (pair or sp)
+		addr   uint16  // address held in the pointer
+		val    byte    // byte in memory at addr
+		dst    byte    // target register ID, a–h
 		wantPS byte
 	}{
 		{"ld a, (cd)", 0x90, 0x9, 0xC000, 0x42, 0x0, FlagC},
@@ -1037,10 +1039,10 @@ func TestStepStRInd(t *testing.T) {
 	tests := []struct {
 		name string
 		spec byte
-		src  byte   // register being stored, a–h
-		ptr  byte   // pointer register ID (pair or sp)
-		addr uint16 // address held in the pointer
-		val  byte   // value in src
+		src  byte    // register being stored, a–h
+		ptr  isa.Reg // pointer register ID (pair or sp)
+		addr uint16  // address held in the pointer
+		val  byte    // value in src
 	}{
 		{"ld (cd), a", 0x09, 0x0, 0x9, 0xC000, 0x42},
 		{"ld (gh), b: last byte of memory", 0x1B, 0x1, 0xB, 0xFFFF, 0x80},
@@ -1131,12 +1133,12 @@ func TestStepLdRIdx(t *testing.T) {
 	tests := []struct {
 		name   string
 		spec   byte
-		off    byte   // the third byte
-		ptr    byte   // pointer register ID (pair or sp)
-		base   uint16 // value in the pointer
-		addr   uint16 // base + off, worked out by hand
-		val    byte   // byte in memory at addr
-		dst    byte   // target register ID, a–h
+		off    byte    // the third byte
+		ptr    isa.Reg // pointer register ID (pair or sp)
+		base   uint16  // value in the pointer
+		addr   uint16  // base + off, worked out by hand
+		val    byte    // byte in memory at addr
+		dst    byte    // target register ID, a–h
 		wantPS byte
 	}{
 		{"ld b, (cd+0x02): manual example, carry into high byte", 0x91, 0x02, 0x9, 0xBFFF, 0xC001, 0xAA, 0x1, FlagN | FlagC},
@@ -1224,12 +1226,12 @@ func TestStepStRIdx(t *testing.T) {
 	tests := []struct {
 		name string
 		spec byte
-		off  byte   // the third byte
-		src  byte   // register being stored, a–h
-		ptr  byte   // pointer register ID (pair or sp)
-		base uint16 // value in the pointer
-		addr uint16 // base + off, worked out by hand
-		val  byte   // value in src
+		off  byte    // the third byte
+		src  byte    // register being stored, a–h
+		ptr  isa.Reg // pointer register ID (pair or sp)
+		base uint16  // value in the pointer
+		addr uint16  // base + off, worked out by hand
+		val  byte    // value in src
 	}{
 		{"ld (cd+0x02), b: carry into high byte", 0x19, 0x02, 0x1, 0x9, 0xBFFF, 0xC001, 0xAA},
 		{"ld (sp+0x04), a: manual example", 0x0C, 0x04, 0x0, 0xC, 0x0200, 0x0204, 0x42},
@@ -1365,9 +1367,9 @@ func TestStepStImmInd(t *testing.T) {
 	tests := []struct {
 		name string
 		spec byte
-		val  byte   // N, the third byte
-		ptr  byte   // pointer register ID (pair or sp)
-		addr uint16 // address held in the pointer
+		val  byte    // N, the third byte
+		ptr  isa.Reg // pointer register ID (pair or sp)
+		addr uint16  // address held in the pointer
 	}{
 		{"ld (cd), 0xFF: manual example", 0x09, 0xFF, 0x9, 0xD000},
 		{"ld (gh), 0x07", 0x0B, 0x07, 0xB, 0x1234},
@@ -1449,10 +1451,10 @@ func TestStepIncInd(t *testing.T) {
 	tests := []struct {
 		name   string
 		spec   byte
-		ptr    byte   // pointer register ID (pair or sp)
-		addr   uint16 // address held in the pointer
-		before byte   // box value before
-		after  byte   // box value after
+		ptr    isa.Reg // pointer register ID (pair or sp)
+		addr   uint16  // address held in the pointer
+		before byte    // box value before
+		after  byte    // box value after
 		wantPS byte
 	}{
 		{"inc (cd)", 0x09, 0x9, 0xC000, 0x41, 0x42, FlagC},
@@ -1533,10 +1535,10 @@ func TestStepDecInd(t *testing.T) {
 	tests := []struct {
 		name   string
 		spec   byte
-		ptr    byte   // pointer register ID (pair or sp)
-		addr   uint16 // address held in the pointer
-		before byte   // box value before
-		after  byte   // box value after
+		ptr    isa.Reg // pointer register ID (pair or sp)
+		addr   uint16  // address held in the pointer
+		before byte    // box value before
+		after  byte    // box value after
 		wantPS byte
 	}{
 		{"dec (cd)", 0x09, 0x9, 0xC000, 0x42, 0x41, FlagC},

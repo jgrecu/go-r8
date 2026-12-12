@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+
+	"github.com/jgrecu/go-r8/isa"
 )
 
 // Opcode | Text    | Size | Effect                | Done
@@ -108,18 +110,20 @@ func (c *CPU) Step() error {
 		c.setZN(c.R[op-0x40])
 		c.PC++
 	case 0x38, 0x39, 0x3A, 0x3B: // inc RR
-		v := c.pair(op-0x30) + 1
-		c.setPair(op-0x30, v)
+		r := isa.Reg(op - 0x30)
+		v := c.pair(r) + 1
+		c.setPair(r, v)
 		c.setZN16(v)
 		c.PC++
 	case 0x48, 0x49, 0x4A, 0x4B: // dec RR
-		v := c.pair(op-0x40) - 1
-		c.setPair(op-0x40, v)
+		r := isa.Reg(op - 0x40)
+		v := c.pair(r) - 1
+		c.setPair(r, v)
 		c.setZN16(v)
 		c.PC++
 	case 0x18, 0x19, 0x1A, 0x1B: // ld RR, NN
 		v := c.word(c.PC + 1)
-		c.setPair(op-0x10, v)
+		c.setPair(isa.Reg(op-0x10), v)
 		c.setZN16(v)
 		c.PC += 3
 	case 0x1C: // ld sp, NN
@@ -153,12 +157,12 @@ func (c *CPU) Step() error {
 		c.branch(!c.flag(FlagN))
 	case 0x1E: // ld R1, R2
 		spec := c.Memory[c.PC+1]
-		src, dst := spec>>4, spec&0x0F
+		src, dst := isa.Reg(spec>>4), isa.Reg(spec&0x0F)
 		switch {
-		case is8(src) && is8(dst):
+		case src.Is8() && dst.Is8():
 			c.R[dst] = c.R[src]
 			c.setZN(c.R[dst])
-		case is16(src) && is16(dst):
+		case src.Is16() && dst.Is16():
 			v := c.reg16(src)
 			c.setReg16(dst, v)
 			c.setZN16(v)
@@ -168,9 +172,9 @@ func (c *CPU) Step() error {
 		c.PC += 2
 	case 0x1D: // ld R, (RR)
 		spec := c.Memory[c.PC+1]
-		src, dst := spec>>4, spec&0x0F
+		src, dst := isa.Reg(spec>>4), isa.Reg(spec&0x0F)
 		switch {
-		case is16(src) && is8(dst):
+		case src.Is16() && dst.Is8():
 			c.R[dst] = c.Memory[c.reg16(src)] // the byte AT the address in src
 			c.setZN(c.R[dst])
 		default: // 8-bit pointer, 16-bit target, D–F
@@ -179,9 +183,9 @@ func (c *CPU) Step() error {
 		c.PC += 2
 	case 0x28: // ld (RR), R
 		spec := c.Memory[c.PC+1]
-		src, dst := spec>>4, spec&0x0F
+		src, dst := isa.Reg(spec>>4), isa.Reg(spec&0x0F)
 		switch {
-		case is8(src) && is16(dst):
+		case src.Is8() && dst.Is16():
 			c.Memory[c.reg16(dst)] = c.R[src] // write AT the address in dst
 		default: // 16-bit source, 8-bit pointer, D–F
 			return &IllegalInstructionError{Opcode: op, PC: c.PC}
@@ -190,9 +194,9 @@ func (c *CPU) Step() error {
 	case 0x1F: // ld R, (RR+N)
 		spec := c.Memory[c.PC+1]
 		off := c.Memory[c.PC+2]
-		src, dst := spec>>4, spec&0x0F
+		src, dst := isa.Reg(spec>>4), isa.Reg(spec&0x0F)
 		switch {
-		case is16(src) && is8(dst):
+		case src.Is16() && dst.Is8():
 			addr := c.reg16(src) + uint16(off) // unsigned offset; wraps past FFFF
 			c.R[dst] = c.Memory[addr]
 			c.setZN(c.R[dst])
@@ -203,9 +207,9 @@ func (c *CPU) Step() error {
 	case 0x2F: // ld (RR+N), R
 		spec := c.Memory[c.PC+1]
 		off := c.Memory[c.PC+2]
-		src, dst := spec>>4, spec&0x0F
+		src, dst := isa.Reg(spec>>4), isa.Reg(spec&0x0F)
 		switch {
-		case is8(src) && is16(dst):
+		case src.Is8() && dst.Is16():
 			addr := c.reg16(dst) + uint16(off) // unsigned offset; wraps past FFFF
 			c.Memory[addr] = c.R[src]          // write AT pointer+offset
 		default: // 16-bit source, 8-bit pointer, D–F
@@ -217,19 +221,19 @@ func (c *CPU) Step() error {
 		c.Memory[addr] = c.R[op-0x20] // the register is in the opcode
 		c.PC += 3
 	case 0x29: // ld (RR), N
-		spec := c.Memory[c.PC+1]
+		ptr := isa.Reg(c.Memory[c.PC+1])
 		switch {
-		case is16(spec): // whole byte 08–0C: left digit 0, pointer a pair or sp
-			c.Memory[c.reg16(spec)] = c.Memory[c.PC+2] // N goes AT the address
+		case ptr.Is16(): // whole byte 08–0C: left digit 0, pointer a pair or sp
+			c.Memory[c.reg16(ptr)] = c.Memory[c.PC+2] // N goes AT the address
 		default: // 8-bit pointer, nonzero left digit, D–F
 			return &IllegalInstructionError{Opcode: op, PC: c.PC}
 		}
 		c.PC += 3
 	case 0x3D: // inc (RR)
-		spec := c.Memory[c.PC+1]
+		ptr := isa.Reg(c.Memory[c.PC+1])
 		switch {
-		case is16(spec): // whole byte 08–0C, same rule as 29
-			addr := c.reg16(spec)
+		case ptr.Is16(): // whole byte 08–0C, same rule as 29
+			addr := c.reg16(ptr)
 			c.Memory[addr]++ // the box, not the pointer; wraps FF → 00
 			c.setZN(c.Memory[addr])
 		default: // 8-bit pointer, nonzero left digit, D–F
@@ -237,10 +241,10 @@ func (c *CPU) Step() error {
 		}
 		c.PC += 2
 	case 0x4D: // dec (RR)
-		spec := c.Memory[c.PC+1]
+		ptr := isa.Reg(c.Memory[c.PC+1])
 		switch {
-		case is16(spec): // whole byte 08–0C, same rule as 29 and 3D
-			addr := c.reg16(spec)
+		case ptr.Is16(): // whole byte 08–0C, same rule as 29 and 3D
+			addr := c.reg16(ptr)
 			c.Memory[addr]-- // the box, not the pointer; wraps 00 → FF
 			c.setZN(c.Memory[addr])
 		default: // 8-bit pointer, nonzero left digit, D–F
@@ -262,7 +266,7 @@ func (c *CPU) Step() error {
 		switch {
 		case code == 0x20: // putchar: the emulator is the OS (our choice)
 			if c.Out != nil {
-				if _, err := c.Out.Write([]byte{c.R[0]}); err != nil {
+				if _, err := c.Out.Write([]byte{c.R[isa.A]}); err != nil {
 					return err
 				}
 			}
@@ -345,40 +349,31 @@ func (c *CPU) setFlag(f byte, on bool) {
 	}
 }
 
-// pair returns the 16-bit value of pair id (0x8 = ab … 0xB = gh).
+// pair returns the 16-bit value of pair id (AB … GH).
 // The first-named register is the high byte.
-func (c *CPU) pair(id byte) uint16 {
-	hi := (id - 8) * 2
+func (c *CPU) pair(id isa.Reg) uint16 {
+	hi := (id - isa.AB) * 2
 	return uint16(c.R[hi])<<8 | uint16(c.R[hi+1])
 }
 
 // setPair stores v into pair id: high byte first register, low byte second.
-func (c *CPU) setPair(id byte, v uint16) {
-	hi := (id - 8) * 2
+func (c *CPU) setPair(id isa.Reg, v uint16) {
+	hi := (id - isa.AB) * 2
 	c.R[hi] = byte(v >> 8) // high byte
 	c.R[hi+1] = byte(v)    // low byte
 }
 
-// is8 reports whether id is an 8-bit register, a–h.
-func is8(id byte) bool { return id <= 0x7 }
-
-// isPair reports whether id is a register pair, ab–gh.
-func isPair(id byte) bool { return id >= 0x8 && id <= 0xB }
-
-// is16 reports whether id is a 16-bit register: a pair ab–gh, or sp.
-func is16(id byte) bool { return isPair(id) || id == 0xC }
-
 // reg16 returns the value of 16-bit register id (a pair or sp).
-func (c *CPU) reg16(id byte) uint16 {
-	if id == 0xC {
+func (c *CPU) reg16(id isa.Reg) uint16 {
+	if id == isa.SP {
 		return c.SP
 	}
 	return c.pair(id)
 }
 
 // setReg16 stores v into 16-bit register id (a pair or sp).
-func (c *CPU) setReg16(id byte, v uint16) {
-	if id == 0xC {
+func (c *CPU) setReg16(id isa.Reg, v uint16) {
+	if id == isa.SP {
 		c.SP = v
 		return
 	}
