@@ -7,8 +7,13 @@ import (
 	"strings"
 )
 
+// ErrUnknownMnemonic means a line names an instruction the R8 doesn't have.
 var ErrUnknownMnemonic = errors.New("unknown mnemonic")
 
+// Assemble turns R8 assembly source into machine code, starting at
+// address 0. It reads the source twice: the first pass records label
+// addresses, the second encodes with them. Errors start with the line
+// number, such as `line 3: bne: unknown label "lop"`.
 func Assemble(src string) ([]byte, error) {
 	labels := map[string]int{}
 	if _, err := assemble(src, labels, false); err != nil { // pass 1: fills labels
@@ -41,31 +46,7 @@ func assemble(src string, labels map[string]int, final bool) ([]byte, error) {
 			continue
 		}
 
-		var b []byte
-		switch line.Mnemonic {
-		case "halt":
-			b, err = encodeNoOperands(line.Mnemonic, 0x00, line.Operands)
-		case "nop":
-			b, err = encodeNoOperands(line.Mnemonic, 0x01, line.Operands)
-		case "inc":
-			b, err = encodeIncDec(line.Mnemonic, 0x30, line.Operands)
-		case "dec":
-			b, err = encodeIncDec(line.Mnemonic, 0x40, line.Operands)
-		case "ld":
-			b, err = encodeLd(line.Operands)
-		case "jmp":
-			b, err = encodeJmp(line.Operands, labels, final)
-		case "bra", "beq", "bne", "bcs", "bcc", "bmi", "bpl":
-			b, err = encodeBranch(line.Mnemonic, line.Operands, len(out), labels, final)
-		case "trap":
-			b, err = encodeTrap(line.Operands)
-		case "push":
-			b, err = encodePushPop(line.Mnemonic, 0xD0, line.Operands)
-		case "pop":
-			b, err = encodePushPop(line.Mnemonic, 0xE0, line.Operands)
-		default:
-			err = fmt.Errorf("%w %q", ErrUnknownMnemonic, line.Mnemonic)
-		}
+		b, err := encode(line, len(out), labels, final)
 		if err != nil {
 			return nil, fmt.Errorf("line %d: %w", i+1, err)
 		}
