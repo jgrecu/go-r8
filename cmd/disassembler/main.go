@@ -8,7 +8,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/jgrecu/go-r8/disasm"
+	"github.com/jgrecu/go-r8/asm"
 )
 
 func main() {
@@ -33,7 +33,7 @@ func run(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	text, err := disasm.Disassemble(code)
+	text, err := asm.Disassemble(code)
 	if err != nil {
 		return fmt.Errorf("%s: %w", flags.Arg(0), err)
 	}

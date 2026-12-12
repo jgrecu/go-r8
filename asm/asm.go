@@ -1,3 +1,5 @@
+// Package asm assembles and disassembles R8 code.
+
 package asm
 
 import (

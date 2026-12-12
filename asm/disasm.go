@@ -25,7 +25,8 @@
 // F9      | trap T      | 2    | trap code 0x00–0x3F; above → error (our choice, matches asm) | yes
 // D0–D7   | push r      | 1    | none (reg in opcode); D8+ not yet (our choice) | yes
 // E0–E7   | pop r       | 1    | none (reg in opcode); E8+ not yet (our choice) | yes
-package disasm
+
+package asm
 
 import (
 	"encoding/binary"
