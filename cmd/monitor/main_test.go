@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jgrecu/go-r8/asm"
 	"github.com/jgrecu/go-r8/cpu"
 )
 
@@ -256,5 +257,26 @@ func TestNext(t *testing.T) {
 				t.Errorf("next() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestRunGoHelloExample assembles examples/hello.asm and runs it: data,
+// a label pointing at it, ld a, (cd) setting Z, beq and trap 0x20 together.
+func TestRunGoHelloExample(t *testing.T) {
+	t.Parallel()
+	src, err := os.ReadFile(filepath.Join("..", "..", "examples", "hello.asm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := asm.Assemble(string(src))
+	if err != nil {
+		t.Fatalf("assemble: %v", err)
+	}
+	var out bytes.Buffer
+	if err := run([]string{"-go", writeProgram(t, program)}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Hello, World\n"; out.String() != want {
+		t.Errorf("want %q, got %q", want, out.String())
 	}
 }

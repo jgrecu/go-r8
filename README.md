@@ -93,11 +93,12 @@ loop:   dec a        ; decrement A
         halt         ; stop
 ```
 
-* Text after `;` is a comment.
-* Whitespace only separates tokens, and commas separate operands with or without spaces.
+* Text after `;` is a comment, unless the `;` is inside a string.
+* Whitespace only separates tokens, and commas separate operands with or without spaces. A comma inside a string is part of the string.
 * As in the R8 manual, numbers must be `0x`-prefixed hex (`0x0A`). A raw branch offset is a two's complement byte, so `0xFD` means -3.
-* `name:` defines a label at the address of the next instruction. Addresses start at 0. Label names are case-sensitive.
+* `name:` defines a label at the address of the next instruction or data. Addresses start at 0. Label names are case-sensitive.
 * A branch that names a label assembles to that label's offset. Any 16-bit operand can name one too, as in the manual: `jmp end`, `ld cd, table` and `ld counter, a` assemble the label's address. Other operands, such as 8-bit values, trap codes and `(NN)`, take numbers only.
+* `data` puts bytes into the program, as in the manual: a comma-separated list of hex constants and `"…"` strings, such as `msg: data "Hello, World", 0x0A, 0x00`. A constant with 1-2 hex digits is a byte, and one with 3-4 is a little-endian word (`data 0xCAFE` gives `FE CA`, and `data 0x00FF` gives `FF 00`). A string gives its ASCII bytes, with no escapes, so write a newline as `0x0A` after the string.
 * Lowercase register names (`a`–`h`, `ab`–`gh`, `sp`) always mean the register, so they can't be used as labels: `jmp a` is an error. `A` is a valid label.
 * Each error message starts with the line number, for example `line 3: undefined label lop`. Label errors use the manual's wording: `undefined label NAME`, and for a branch whose target is outside -128 to +127 bytes from the next instruction, `displacement out of range: 0xEEFE` (the displacement as a 16-bit value).
 
@@ -119,6 +120,15 @@ go run ./cmd/monitor -go program.bin
 ```
 
 For example, the countdown loop above is in [`program.asm`](program.asm): assemble, disassemble and step through it with the commands as shown. In the output of `asm -d`, the label shows up as the raw offset: `bne 0xFD`. The generated `*.bin` and `*.src` files are gitignored.
+
+[`examples/hello.asm`](examples/hello.asm) prints `Hello, World` by walking a zero-terminated string made with `data`:
+
+```sh
+go run ./cmd/asm examples/hello.asm
+go run ./cmd/monitor -go program.bin
+```
+
+`asm -d` decodes every byte as an instruction, so it shows the string's bytes as instructions, or stops at one that isn't an instruction.
 
 ### Library
 
