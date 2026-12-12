@@ -1,4 +1,4 @@
-package disasm
+package asm
 
 import (
 	"testing"

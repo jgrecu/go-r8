@@ -12,8 +12,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/jgrecu/go-r8/asm"
 	"github.com/jgrecu/go-r8/cpu"
-	"github.com/jgrecu/go-r8/disasm"
 )
 
 func main() {
@@ -75,7 +75,7 @@ func status(c *cpu.CPU) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "CPU state: PC: %04X  ", c.PC)
 	for r, v := range c.R {
-		fmt.Fprintf(&b, "%s: %02X  ", strings.ToUpper(disasm.RegName[r]), v)
+		fmt.Fprintf(&b, "%s: %02X  ", strings.ToUpper(asm.RegName[r]), v)
 	}
 	fmt.Fprintf(&b, "PS: %s  Next op: %s", flags(c.PS), next(c))
 	return b.String()
@@ -95,7 +95,7 @@ func next(c *cpu.CPU) string {
 	for i := range buf {
 		buf[i] = c.Memory[c.PC+uint16(i)]
 	}
-	text, _, err := disasm.Decode(buf[:])
+	text, _, err := asm.Decode(buf[:])
 	if err != nil {
 		return "???"
 	}

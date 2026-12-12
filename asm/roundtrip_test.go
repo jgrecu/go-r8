@@ -1,11 +1,10 @@
-package disasm_test
+package asm_test
 
 import (
 	"bytes"
 	"testing"
 
 	"github.com/jgrecu/go-r8/asm"
-	"github.com/jgrecu/go-r8/disasm"
 )
 
 func TestRoundTrip(t *testing.T) {
@@ -49,7 +48,7 @@ func TestRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatalf("assemble %q: %v", src, err)
 			}
-			text, err := disasm.Disassemble(b1)
+			text, err := asm.Disassemble(b1)
 			if err != nil {
 				t.Fatalf("disassemble % X: %v", b1, err)
 			}

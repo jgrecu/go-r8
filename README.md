@@ -36,7 +36,7 @@ For the next challenge, read the tutorial:
 
 [![CI](https://github.com/jgrecu/go-r8/actions/workflows/ci.yml/badge.svg)](https://github.com/jgrecu/go-r8/actions/workflows/ci.yml)
 
-The repository has three packages: asm (text → bytes), disasm (bytes → text), and cpu (runs bytes), plus three commands for working with R8 programs. The CPU and its assembly language are specified in the R8 Programmer's Manual; this emulator implements a subset of it so far.
+The repository has two packages, asm (text ⇄ bytes) and cpu (runs bytes), plus two commands for working with R8 programs. The CPU and its assembly language are specified in the R8 Programmer's Manual; this emulator implements a subset of it so far.
 
 ### Instruction set
 
@@ -104,10 +104,10 @@ loop:   dec a        ; decrement A
 
 ```sh
 # Assemble source into machine code (writes program.bin by default; "-o -" writes to stdout).
-go run ./cmd/assembler [-o program.bin] program.asm
+go run ./cmd/asm [-o program.bin] program.asm
 
-# Disassemble machine code back into source (writes program.src by default).
-go run ./cmd/disassembler [-o program.src] program.bin
+# Disassemble machine code back into source (prints to stdout by default; -o writes a file).
+go run ./cmd/asm -d [-o program.src] program.bin
 
 # Load a program at address 0 and step one instruction each time you press Enter.
 # Each step prints the CPU state and the next instruction; trap 0x20 output appears in between.
@@ -117,7 +117,7 @@ go run ./cmd/monitor program.bin
 go run ./cmd/monitor -go program.bin
 ```
 
-For example, the countdown loop above is in [`program.asm`](program.asm): assemble, disassemble and step through it with the commands as shown. In the disassembler's output, the label shows up as the raw offset: `bne 0xFD`. The generated `*.bin` and `*.src` files are gitignored.
+For example, the countdown loop above is in [`program.asm`](program.asm): assemble, disassemble and step through it with the commands as shown. In the output of `asm -d`, the label shows up as the raw offset: `bne 0xFD`. The generated `*.bin` and `*.src` files are gitignored.
 
 ### Library
 
@@ -137,7 +137,7 @@ if err := c.RunN(1000); err != nil { // cpu.ErrStepLimit if it never halts
 fmt.Println(c.R[0]) // a = 0
 ```
 
-`Step` runs one instruction, `Run` runs until `halt`, and `disasm.Disassemble` converts machine code back into source. See the package docs (`go doc -all ./cpu`) for details.
+`Step` runs one instruction, `Run` runs until `halt`, and `asm.Disassemble` converts machine code back into source. See the package docs (`go doc -all ./cpu`, `go doc -all ./asm`) for details.
 
 ### Development
 
