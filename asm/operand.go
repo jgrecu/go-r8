@@ -6,37 +6,41 @@ import (
 	"github.com/jgrecu/go-r8/isa"
 )
 
-type Kind int
+// shape is how an operand is written, before it is matched to an isa.Kind:
+// "0x05" is shapeImm, which can be an Imm8, Imm16, Rel8, Addr16 or Trap.
+type shape int
 
 const (
-	Invalid Kind = iota
-	Reg8
-	Reg16
-	Imm
-	Indirect
-	Indexed
-	Absolute
+	shapeInvalid shape = iota
+	shapeReg8
+	shapeReg16
+	shapeImm
+	shapeIndirect
+	shapeIndexed
+	shapeAbsolute
 )
 
-func classify(op string) Kind {
+// classify returns the shape of operand text op. A word that is no other
+// shape is shapeInvalid; fits treats it as a label.
+func classify(op string) shape {
 	if r, ok := isa.ParseReg(op); ok {
 		if r.Is8() {
-			return Reg8
+			return shapeReg8
 		}
-		return Reg16
+		return shapeReg16
 	}
 	switch {
 	case strings.HasPrefix(op, "0x"):
-		return Imm
+		return shapeImm
 	case strings.HasPrefix(op, "(") && strings.HasSuffix(op, ")"):
 		if strings.Contains(op, "+") {
-			return Indexed
+			return shapeIndexed
 		}
 		if strings.HasPrefix(op, "(0x") {
-			return Absolute
+			return shapeAbsolute
 		}
-		return Indirect
+		return shapeIndirect
 
 	}
-	return Invalid
+	return shapeInvalid
 }

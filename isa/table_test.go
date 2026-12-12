@@ -59,7 +59,7 @@ func TestSize(t *testing.T) {
 		}
 		for _, d := range forms {
 			if got := d.Size(); got != want {
-				t.Errorf("0x%02X %s %v: Size() = %d, want %d", op, d.Mnemonic, d.Args, got, want)
+				t.Errorf("0x%02X %s %v: Size() = %d, want %d", op, d.mnemonic, d.args, got, want)
 			}
 		}
 	}
@@ -128,14 +128,14 @@ func TestTableRows(t *testing.T) {
 	t.Parallel()
 	for _, d := range defs {
 		regs := 0 // operands that carry a register ID
-		for _, k := range d.Args {
+		for _, k := range d.args {
 			switch k {
 			case R8, R16, Ind, Idx:
 				regs++
 			}
 		}
 		var want int
-		switch d.Enc {
+		switch d.enc {
 		case Implied:
 			want = 0
 		case OpReg, RegByte:
@@ -143,17 +143,17 @@ func TestTableRows(t *testing.T) {
 		case SpecByte:
 			want = 2
 		default:
-			t.Errorf("%s %v: unknown Enc %d", d.Mnemonic, d.Args, d.Enc)
+			t.Errorf("%s %v: unknown Enc %d", d.mnemonic, d.args, d.enc)
 			continue
 		}
 		if regs != want {
-			t.Errorf("%s %v: Enc %d with %d register operands, want %d", d.Mnemonic, d.Args, d.Enc, regs, want)
+			t.Errorf("%s %v: Enc %d with %d register operands, want %d", d.mnemonic, d.args, d.enc, regs, want)
 		}
-		if d.Enc == OpReg && !hasRegKind(d.Args) {
-			t.Errorf("%s %v: OpReg needs an R8 or R16 operand to put in the opcode", d.Mnemonic, d.Args)
+		if d.enc == OpReg && !hasRegKind(d.args) {
+			t.Errorf("%s %v: OpReg needs an R8 or R16 operand to put in the opcode", d.mnemonic, d.args)
 		}
-		if d.Mnemonic == "" || d.Mnemonic != strings.ToLower(d.Mnemonic) {
-			t.Errorf("0x%02X: mnemonic %q must be non-empty lowercase", d.Op, d.Mnemonic)
+		if d.mnemonic == "" || d.mnemonic != strings.ToLower(d.mnemonic) {
+			t.Errorf("0x%02X: mnemonic %q must be non-empty lowercase", d.op, d.mnemonic)
 		}
 	}
 }
@@ -163,7 +163,7 @@ func TestTableNoDuplicateRows(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{}
 	for _, d := range defs {
-		key := d.Mnemonic + " " + fmt.Sprint(d.Args)
+		key := d.mnemonic + " " + fmt.Sprint(d.args)
 		if seen[key] {
 			t.Errorf("duplicate row %s", key)
 		}
@@ -173,7 +173,7 @@ func TestTableNoDuplicateRows(t *testing.T) {
 
 func hasForm(forms []*Def, mnemonic string, args []Kind) bool {
 	for _, d := range forms {
-		if d.Mnemonic == mnemonic && fmt.Sprint(d.Args) == fmt.Sprint(args) {
+		if d.mnemonic == mnemonic && fmt.Sprint(d.args) == fmt.Sprint(args) {
 			return true
 		}
 	}

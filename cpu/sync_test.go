@@ -62,8 +62,8 @@ func disagreement(c *cpu.CPU, start uint16, in isa.Inst, n int, decErr, stepErr 
 
 	// isa decoded it: Step must run it.
 	if isErr[*cpu.UnhandledTrapError](stepErr) {
-		if in.Def.Mnemonic != "trap" {
-			return in.Def.Mnemonic + ": unexpected UnhandledTrapError"
+		if in.Def.Mnemonic() != "trap" {
+			return in.Def.Mnemonic() + ": unexpected UnhandledTrapError"
 		}
 		if c.PC != start {
 			return "unhandled trap, but Step moved PC"
@@ -71,26 +71,26 @@ func disagreement(c *cpu.CPU, start uint16, in isa.Inst, n int, decErr, stepErr 
 		return "" // a legal code with no handler yet (our choice)
 	}
 	if stepErr != nil {
-		return in.Def.Mnemonic + ": isa decodes it, but Step: " + stepErr.Error()
+		return in.Def.Mnemonic() + ": isa decodes it, but Step: " + stepErr.Error()
 	}
-	if c.Halted != (in.Def.Mnemonic == "halt") {
-		return in.Def.Mnemonic + ": Halted is wrong"
+	if c.Halted != (in.Def.Mnemonic() == "halt") {
+		return in.Def.Mnemonic() + ": Halted is wrong"
 	}
 
 	next := start + uint16(n)
 	switch {
-	case in.Def.Mnemonic == "jmp":
+	case in.Def.Mnemonic() == "jmp":
 		if c.PC != in.Args[0].Val {
 			return "jmp: PC is not the target"
 		}
 	case len(in.Args) == 1 && in.Args[0].Kind == isa.Rel8: // a branch: taken or not, by the flags
 		taken := next + uint16(int8(byte(in.Args[0].Val)))
 		if c.PC != next && c.PC != taken {
-			return in.Def.Mnemonic + ": PC is neither the next instruction nor the target"
+			return in.Def.Mnemonic() + ": PC is neither the next instruction nor the target"
 		}
 	default:
 		if c.PC != next {
-			return in.Def.Mnemonic + ": PC did not move by the instruction's size"
+			return in.Def.Mnemonic() + ": PC did not move by the instruction's size"
 		}
 	}
 	return ""

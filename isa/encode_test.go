@@ -14,7 +14,7 @@ import (
 func form(t *testing.T, mnemonic string, kinds ...isa.Kind) *isa.Def {
 	t.Helper()
 	for _, d := range isa.Forms(mnemonic) {
-		if slices.Equal(d.Args, kinds) {
+		if slices.Equal(d.Args(), kinds) {
 			return d
 		}
 	}
@@ -59,10 +59,10 @@ func TestForms(t *testing.T) {
 			t.Parallel()
 			var got []row
 			for _, d := range isa.Forms(tt.mnemonic) {
-				if d.Mnemonic != tt.mnemonic {
-					t.Errorf("form 0x%02X has mnemonic %q", d.Op, d.Mnemonic)
+				if d.Mnemonic() != tt.mnemonic {
+					t.Errorf("form 0x%02X has mnemonic %q", d.Op(), d.Mnemonic())
 				}
-				got = append(got, row{d.Op, fmt.Sprint(d.Args)})
+				got = append(got, row{d.Op(), fmt.Sprint(d.Args())})
 			}
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("forms = %v, want %v", got, tt.want)
@@ -293,4 +293,32 @@ func checkReencodes(t *testing.T, b []byte) bool {
 		t.Errorf("% X → %+v → % X", b[:n], in, got)
 	}
 	return true
+}
+
+// TestDefArgsReturnsACopy checks that a caller can't reach the table
+// through Args: changing the returned slice leaves the form alone.
+func TestDefArgsReturnsACopy(t *testing.T) {
+	t.Parallel()
+	d := form(t, "ld", isa.R8, isa.Imm8)
+	args := d.Args()
+	args[0] = isa.Abs
+	if got := d.Args(); got[0] != isa.R8 {
+		t.Errorf("Args()[0] = %d after the caller changed its copy, want R8", got[0])
+	}
+}
+
+// TestEncodeRejectsDefsNotInTheTable checks that Encode only takes the
+// table's own forms: a zero Def would otherwise encode as halt (0x00).
+func TestEncodeRejectsDefsNotInTheTable(t *testing.T) {
+	t.Parallel()
+	cp := *form(t, "nop") // a copy of a real form, not the form itself
+	for name, d := range map[string]*isa.Def{
+		"zero Def":       {},
+		"copy of a form": &cp,
+	} {
+		got, err := isa.Encode(isa.Inst{Def: d})
+		if !errors.Is(err, isa.ErrIllegal) || got != nil {
+			t.Errorf("%s: Encode = % X, %v; want nil, ErrIllegal", name, got, err)
+		}
+	}
 }
