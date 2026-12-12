@@ -64,6 +64,8 @@ The repository has three packages: asm (text → bytes), disasm (bytes → text)
 | `dec sp` | `0x4C` | | decrement sp |
 | `dec (RR)` | `0x4D` | | decrement byte at address in RR |
 | `dec (NN)` | `0x4E` | address | decrement byte at 16-bit address NN |
+| `push R` | `0xD0`–`0xD7` | | store register R at address sp, then decrement sp |
+| `pop R` | `0xE0`–`0xE7` | | increment sp, then load byte at address sp into R |
 | `bra` | `0xF0` | signed byte or label | branch always |
 | `beq` | `0xF1` | signed byte or label | branch if Z is set |
 | `bne` | `0xF2` | signed byte or label | branch if Z is clear |
@@ -75,6 +77,8 @@ The repository has three packages: asm (text → bytes), disasm (bytes → text)
 | `trap T` | `0xF9` | trap code `0x00`–`0x3F` | call trap T (see below) |
 
 Branch offsets count from the start of the next instruction.
+
+The stack grows downward, and sp points at the next free byte. Reset sets sp to `0x0000` and nothing checks its bounds, so set sp with `ld sp, NN` before using `push` or `pop`. Otherwise the first push overwrites address `0x0000` and sp wraps to `0xFFFF`, where the reset vector lives. Only the 8-bit forms (`a`–`h`) are implemented so far.
 
 Trap `0x20` writes register `a` to the CPU's output as one byte, so a program can print. Any other code in range stops the CPU with an `*UnhandledTrapError`, since there's no trap table yet. A code above `0x3F` is an illegal instruction.
 
