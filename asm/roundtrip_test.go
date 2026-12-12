@@ -62,3 +62,27 @@ func TestRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+// TestDecodeReassemblesEveryInstruction decodes every opcode with every
+// second byte, then reassembles the text. Anything the disassembler
+// prints, the assembler must read back to the same bytes.
+func TestDecodeReassemblesEveryInstruction(t *testing.T) {
+	t.Parallel()
+	for op := range 256 {
+		for b1 := range 256 {
+			b := []byte{byte(op), byte(b1), 0x34, 0x12} // padded: no form is truncated
+			text, n, err := asm.Decode(b)
+			if err != nil {
+				continue // not an instruction; isa's tests cover the errors
+			}
+			got, err := asm.Assemble(text)
+			if err != nil {
+				t.Errorf("% X → %q: reassemble: %v", b[:n], text, err)
+				continue
+			}
+			if !bytes.Equal(got, b[:n]) {
+				t.Errorf("% X → %q → % X", b[:n], text, got)
+			}
+		}
+	}
+}

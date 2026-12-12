@@ -101,6 +101,12 @@ func TestDisassemble(t *testing.T) {
 		{"pop a", []byte{0xE0}, "pop a", false},
 		{"pop c", []byte{0xE2}, "pop c", false},
 		{"push pair not yet", []byte{0xD8}, "", true},
+		// strict, like cpu: a pointer must be a pair or sp, a data register a–h
+		{"ld b, (a): 8-bit pointer", []byte{0x1D, 0x01}, "", true},
+		{"ld sp, (cd): 16-bit target", []byte{0x1D, 0x9C}, "", true},
+		{"ld (a), cd: 8-bit pointer", []byte{0x28, 0x90}, "", true},
+		{"ld b, (a+N): 8-bit pointer", []byte{0x1F, 0x01, 0x00}, "", true},
+		{"ld (a+N), cd: 8-bit pointer", []byte{0x2F, 0x90, 0x00}, "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
