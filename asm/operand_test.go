@@ -8,17 +8,17 @@ func TestClassify(t *testing.T) {
 	tests := []struct {
 		name    string
 		src     string
-		want    Kind
+		want    shape
 		wantErr bool
 	}{
-		{"a", "a", Reg8, false},
-		{"ab", "ab", Reg16, false},
-		{"0x05", "0x05", Imm, false},
-		{"(cd)", "(cd)", Indirect, false},
-		{"(sp+0x02)", "(sp+0x02)", Indexed, false},
-		{"sp", "sp", Reg16, false},
-		{"(gh)", "(gh)", Indirect, false},
-		{"e,", "e,", Invalid, false},
+		{"a", "a", shapeReg8, false},
+		{"ab", "ab", shapeReg16, false},
+		{"0x05", "0x05", shapeImm, false},
+		{"(cd)", "(cd)", shapeIndirect, false},
+		{"(sp+0x02)", "(sp+0x02)", shapeIndexed, false},
+		{"sp", "sp", shapeReg16, false},
+		{"(gh)", "(gh)", shapeIndirect, false},
+		{"e,", "e,", shapeInvalid, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

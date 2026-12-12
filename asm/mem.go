@@ -13,7 +13,7 @@ func memOperand(op string) (reg string, offset byte, err error) {
 	reg, off, found := strings.Cut(inside, "+")                    // "sp", "0x01", true
 	reg = strings.TrimSpace(reg)
 
-	if classify(reg) != Reg16 {
+	if classify(reg) != shapeReg16 {
 		return "", 0, fmt.Errorf("%q: pointer must be ab, cd, ef, gh or sp", op)
 	}
 	if !found {

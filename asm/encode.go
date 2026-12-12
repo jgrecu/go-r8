@@ -51,22 +51,22 @@ func match(forms []*isa.Def, ops []string) *isa.Def {
 // fits reports whether operand text op has the shape kind k is written
 // in. Labels fit a branch offset and any 16-bit value (manual p. 56).
 func fits(k isa.Kind, op string) bool {
-	shape := classify(op)
+	got := classify(op)
 	switch k {
 	case isa.R8:
-		return shape == Reg8
+		return got == shapeReg8
 	case isa.R16:
-		return shape == Reg16
+		return got == shapeReg16
 	case isa.Ind:
-		return shape == Indirect
+		return got == shapeIndirect
 	case isa.Idx:
-		return shape == Indexed
+		return got == shapeIndexed
 	case isa.Abs:
-		return shape == Absolute
+		return got == shapeAbsolute
 	case isa.Imm8, isa.Trap:
-		return shape == Imm
+		return got == shapeImm
 	case isa.Imm16, isa.Addr16, isa.Rel8:
-		return shape == Imm || isLabel(op)
+		return got == shapeImm || isLabel(op)
 	}
 	return false
 }
@@ -75,7 +75,7 @@ func fits(k isa.Kind, op string) bool {
 // names are never labels: "a" is always the register (our choice; the
 // manual is silent), but "A" can be a label.
 func isLabel(op string) bool {
-	return op != "" && classify(op) == Invalid
+	return op != "" && classify(op) == shapeInvalid
 }
 
 // toArgs converts d's operand text into values. next is the address of
