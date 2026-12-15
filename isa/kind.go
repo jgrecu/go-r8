@@ -14,6 +14,7 @@ const (
 	Idx                    // (RR+N): pointer, plus an unsigned offset byte
 	Abs                    // (NN)
 	Trap                   // 0x00–0x3F
+	Pair                   // ab, cd, ef, gh; not sp (push/pop: DC, EC are push/pop ps)
 )
 
 // Enc is where the register operands' bits go.

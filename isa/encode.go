@@ -33,7 +33,7 @@ func Encode(in Inst) ([]byte, error) {
 			return nil, fmt.Errorf("%s: %w: operand %d has kind %d, want %d", d.mnemonic, ErrIllegal, i+1, a.Kind, k)
 		}
 		switch k {
-		case R8, R16, Ind, Idx:
+		case R8, R16, Pair, Ind, Idx:
 			if !regFits(k, a.Reg) {
 				return nil, fmt.Errorf("%s: %w %s", d.mnemonic, ErrIllegal, a.Reg)
 			}

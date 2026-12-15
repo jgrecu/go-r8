@@ -207,6 +207,7 @@ func TestEncodeErrors(t *testing.T) {
 
 		{"Imm8 0x100", "ld", ldRN, []isa.Arg{r8(isa.A), imm8(0x100)}},
 		{"Rel8 0x100", "bra", []isa.Kind{isa.Rel8}, []isa.Arg{rel8(0x100)}},
+		{"Pair given sp", "push", []isa.Kind{isa.Pair}, []isa.Arg{{Kind: isa.Pair, Reg: isa.SP}}},
 		{"Idx offset 0x100", "ld", ldRIdx, []isa.Arg{r8(isa.B), idx(isa.CD, 0x100)}},
 		{"Trap 0x40", "trap", []isa.Kind{isa.Trap}, []isa.Arg{trap(0x40)}},
 	}

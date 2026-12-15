@@ -76,8 +76,9 @@ func TestAssemble(t *testing.T) {
 		{"push h", "push h", []byte{0xD7}, false},
 		{"pop a", "pop a", []byte{0xE0}, false},
 		{"pop c", "pop c", []byte{0xE2}, false},
-		{"push pair not yet", "push ab", nil, true},
-		{"push sp not in manual", "push sp", nil, true},
+		{"push ab", "push ab", []byte{0xD8}, false},
+		{"pop gh", "pop gh", []byte{0xEB}, false},
+		{"push sp not in manual", "push sp", nil, true}, // keep: DC is push ps (p. 48)
 		{"pop no operand", "pop", nil, true},
 		// jmp numbers, from the old encodeJmp tests
 		{"jmp too big", "jmp 0x10000", nil, true},

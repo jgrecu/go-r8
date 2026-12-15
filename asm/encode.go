@@ -60,6 +60,9 @@ func fits(k isa.Kind, op string) bool {
 		return got == shapeReg8
 	case isa.R16:
 		return got == shapeReg16
+	case isa.Pair:
+		r, ok := isa.ParseReg(op)
+		return ok && r.IsPair() // ab–gh; sp doesn't fit
 	case isa.Ind:
 		return got == shapeIndirect
 	case isa.Idx:
@@ -89,7 +92,7 @@ func toArgs(d *isa.Def, ops []string, next int, labels map[string]int, final boo
 		op := ops[i]
 		a := isa.Arg{Kind: k}
 		switch k {
-		case isa.R8, isa.R16:
+		case isa.R8, isa.R16, isa.Pair:
 			a.Reg, _ = isa.ParseReg(op) // fits checked it is a register
 		case isa.Ind, isa.Idx:
 			reg, off, err := memOperand(op)

@@ -54,7 +54,7 @@ func decodeArgs(d *Def, b []byte) ([]Arg, bool) {
 	for i, k := range d.args {
 		a := Arg{Kind: k}
 		switch k {
-		case R8, R16, Ind, Idx:
+		case R8, R16, Pair, Ind, Idx:
 			a.Reg, regs = regs[0], regs[1:]
 			if !regFits(k, a.Reg) {
 				return nil, false
@@ -95,6 +95,9 @@ func regIDs(d *Def, b []byte) ([]Reg, int) {
 // regFits reports whether r is a register kind k accepts: a–h for R8,
 // and a pair or sp for R16 and for the pointer in Ind and Idx.
 func regFits(k Kind, r Reg) bool {
+	if k == Pair {
+		return r.IsPair() // ab–gh, never sp
+	}
 	if k == R8 {
 		return r.Is8()
 	}

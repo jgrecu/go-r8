@@ -280,9 +280,23 @@ func (c *CPU) Step() error {
 		c.Memory[c.SP] = c.R[op-0xD0] // write at the next free box
 		c.SP--                        // the box below is now the next free one
 		c.PC++
+	case 0xD8, 0xD9, 0xDA, 0xDB: // push RR (our choice: high byte first, so SP+1 holds the low byte, as in p. 43's call frame)
+		hi := (op - 0xD8) * 2    // ab → a, cd → c, ef → e, gh → g
+		c.Memory[c.SP] = c.R[hi] // like push a: the high byte
+		c.SP--
+		c.Memory[c.SP] = c.R[hi+1] // like push b: the low byte
+		c.SP--
+		c.PC++
 	case 0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7: // pop r
 		c.SP++                        // move up to the last value pushed
 		c.R[op-0xE0] = c.Memory[c.SP] // the register receives it
+		c.PC++
+	case 0xE8, 0xE9, 0xEA, 0xEB: // pop RR: reverse of push RR, so the low byte comes off first
+		hi := (op - 0xE8) * 2 // ab → a, cd → c, ef → e, gh → g
+		c.SP++
+		c.R[hi+1] = c.Memory[c.SP] // like pop b: the low byte
+		c.SP++
+		c.R[hi] = c.Memory[c.SP] // like pop a: the high byte
 		c.PC++
 	default:
 		return &IllegalInstructionError{Opcode: op, PC: c.PC}

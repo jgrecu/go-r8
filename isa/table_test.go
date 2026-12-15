@@ -34,7 +34,9 @@ var manualSize = map[byte]int{
 	0x4E: 3, // dec (NN)
 
 	0xD0: 1, 0xD1: 1, 0xD2: 1, 0xD3: 1, 0xD4: 1, 0xD5: 1, 0xD6: 1, 0xD7: 1, // push R
+	0xD8: 1, 0xD9: 1, 0xDA: 1, 0xDB: 1, // push RR (p. 46); not DC, that's push ps (p. 48)
 	0xE0: 1, 0xE1: 1, 0xE2: 1, 0xE3: 1, 0xE4: 1, 0xE5: 1, 0xE6: 1, 0xE7: 1, // pop R
+	0xE8: 1, 0xE9: 1, 0xEA: 1, 0xEB: 1, // pop RR (p. 47)
 
 	0xF0: 2, 0xF1: 2, 0xF2: 2, 0xF3: 2, 0xF4: 2, 0xF5: 2, 0xF6: 2, // bra … bpl
 	0xF7: 3, // jmp NN
@@ -101,7 +103,9 @@ func TestOpRegRanges(t *testing.T) {
 		{"dec", []Kind{R8}, 0x40, 0x47},
 		{"dec", []Kind{R16}, 0x48, 0x4C},
 		{"push", []Kind{R8}, 0xD0, 0xD7},
+		{"push", []Kind{Pair}, 0xD8, 0xDB},
 		{"pop", []Kind{R8}, 0xE0, 0xE7},
+		{"pop", []Kind{Pair}, 0xE8, 0xEB},
 	}
 	for _, tt := range tests {
 		for op := tt.first; op <= tt.last; op++ {
@@ -130,7 +134,7 @@ func TestTableRows(t *testing.T) {
 		regs := 0 // operands that carry a register ID
 		for _, k := range d.args {
 			switch k {
-			case R8, R16, Ind, Idx:
+			case R8, R16, Pair, Ind, Idx:
 				regs++
 			}
 		}
@@ -182,7 +186,7 @@ func hasForm(forms []*Def, mnemonic string, args []Kind) bool {
 
 func hasRegKind(args []Kind) bool {
 	for _, k := range args {
-		if k == R8 || k == R16 {
+		if k == R8 || k == R16 || k == Pair {
 			return true
 		}
 	}

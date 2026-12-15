@@ -49,7 +49,7 @@ func format(in isa.Inst) string {
 // formatArg writes one operand the way the assembler reads it back.
 func formatArg(a isa.Arg) string {
 	switch a.Kind {
-	case isa.R8, isa.R16:
+	case isa.R8, isa.R16, isa.Pair:
 		return a.Reg.String() // cd
 	case isa.Imm8, isa.Rel8, isa.Trap:
 		return fmt.Sprintf("0x%02X", a.Val) // 0x0A; a branch keeps its raw offset byte

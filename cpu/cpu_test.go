@@ -1855,3 +1855,93 @@ func TestStepPopR(t *testing.T) {
 		})
 	}
 }
+
+func TestStepPushRR(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		op     byte
+		sp     uint16
+		wantSP uint16
+	}{
+		{"push ab", 0xD8, 0x0205, 0x0203},
+		{"push gh", 0xDB, 0x0300, 0x02FE},
+		{"push at 0x0000 wraps sp", 0xD8, 0x0000, 0xFFFE},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			for i := range c.R {
+				c.R[i] = byte(0x10 + i) // a=0x10, b=0x11 … h=0x17
+			}
+			hi := (tt.op - 0xD8) * 2 // ab → a (0), cd → c (2), ef → e (4), gh → g (6)
+			wantHigh, wantLow := c.R[hi], c.R[hi+1]
+			c.PC = 0x0100
+			c.Memory[0x0100] = tt.op
+			c.SP = tt.sp
+			c.PS = FlagZ | FlagN | FlagC // push must leave all three alone
+			if err := c.Step(); err != nil {
+				t.Fatal(err)
+			}
+			if c.Memory[tt.sp] != wantHigh { // first write, at the starting sp
+				t.Errorf("box 0x%04X = 0x%02X, want high byte 0x%02X", tt.sp, c.Memory[tt.sp], wantHigh)
+			}
+			if c.Memory[c.SP+1] != wantLow { // p. 43: SP+1 holds the low byte (our choice)
+				t.Errorf("box SP+1 = 0x%02X, want low byte 0x%02X", c.Memory[c.SP+1], wantLow)
+			}
+			if c.SP != tt.wantSP {
+				t.Errorf("SP = 0x%04X, want 0x%04X", c.SP, tt.wantSP)
+			}
+			if c.PC != 0x0101 {
+				t.Errorf("PC = 0x%04X, want 0x0101", c.PC)
+			}
+			if c.PS != FlagZ|FlagN|FlagC {
+				t.Errorf("PS = %08b, want %08b unchanged", c.PS, FlagZ|FlagN|FlagC)
+			}
+		})
+	}
+}
+
+func TestStepPopRR(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		op     byte
+		sp     uint16
+		wantSP uint16
+	}{
+		{"pop ab", 0xE8, 0x0203, 0x0205},
+		{"pop gh", 0xEB, 0x02FE, 0x0300},
+		{"pop at 0xFFFE wraps sp", 0xE8, 0xFFFE, 0x0000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c CPU
+			c.PC = 0x0100
+			c.Memory[0x0100] = tt.op
+			c.Memory[tt.sp+1] = 0x34 // low byte at SP+1 (p. 43, our choice)
+			c.Memory[tt.sp+2] = 0x12 // high byte one box above
+			c.SP = tt.sp
+			c.PS = FlagZ | FlagN | FlagC // pop RR must leave all three alone
+			if err := c.Step(); err != nil {
+				t.Fatal(err)
+			}
+			hi := (tt.op - 0xE8) * 2 // ab → a, gh → g
+			if c.R[hi] != 0x12 {
+				t.Errorf("high register = 0x%02X, want 0x12", c.R[hi])
+			}
+			if c.R[hi+1] != 0x34 {
+				t.Errorf("low register = 0x%02X, want 0x34", c.R[hi+1])
+			}
+			if c.SP != tt.wantSP {
+				t.Errorf("SP = 0x%04X, want 0x%04X", c.SP, tt.wantSP)
+			}
+			if c.PC != 0x0101 {
+				t.Errorf("PC = 0x%04X, want 0x0101", c.PC)
+			}
+			if c.PS != FlagZ|FlagN|FlagC {
+				t.Errorf("PS = %08b, want %08b unchanged", c.PS, FlagZ|FlagN|FlagC)
+			}
+		})
+	}
+}

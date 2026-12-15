@@ -19,6 +19,7 @@ func ind(r isa.Reg) isa.Arg             { return isa.Arg{Kind: isa.Ind, Reg: r} 
 func idx(r isa.Reg, off uint16) isa.Arg { return isa.Arg{Kind: isa.Idx, Reg: r, Val: off} }
 func abs(v uint16) isa.Arg              { return isa.Arg{Kind: isa.Abs, Val: v} }
 func trap(v uint16) isa.Arg             { return isa.Arg{Kind: isa.Trap, Val: v} }
+func pair(r isa.Reg) isa.Arg            { return isa.Arg{Kind: isa.Pair, Reg: r} }
 
 func TestDecode(t *testing.T) {
 	t.Parallel()
@@ -51,6 +52,10 @@ func TestDecode(t *testing.T) {
 		{"push h", []byte{0xD7}, "push", []isa.Arg{r8(isa.H)}, 1},
 		{"pop a", []byte{0xE0}, "pop", []isa.Arg{r8(isa.A)}, 1},
 		{"pop h", []byte{0xE7}, "pop", []isa.Arg{r8(isa.H)}, 1},
+		{"push ab", []byte{0xD8}, "push", []isa.Arg{pair(isa.AB)}, 1},
+		{"push gh", []byte{0xDB}, "push", []isa.Arg{pair(isa.GH)}, 1},
+		{"pop ab", []byte{0xE8}, "pop", []isa.Arg{pair(isa.AB)}, 1},
+		{"pop gh", []byte{0xEB}, "pop", []isa.Arg{pair(isa.GH)}, 1},
 
 		// Specifier byte: first operand in the low nibble, second in the high.
 		{"ld a, e", []byte{0x1E, 0x40}, "ld", []isa.Arg{r8(isa.A), r8(isa.E)}, 2},
@@ -121,8 +126,8 @@ func TestDecodeErrors(t *testing.T) {
 
 		{"0x02: not in the manual", []byte{0x02}, isa.ErrUnknownOpcode},
 		{"0xF8: gap before trap", []byte{0xF8}, isa.ErrUnknownOpcode},
-		{"0xD8: push ab, not implemented", []byte{0xD8}, isa.ErrUnknownOpcode},
-		{"0xE8: pop ab, not implemented", []byte{0xE8}, isa.ErrUnknownOpcode},
+		{"0xDC: push ps, not implemented", []byte{0xDC}, isa.ErrUnknownOpcode},
+		{"0xEC: pop ps, not implemented", []byte{0xEC}, isa.ErrUnknownOpcode},
 		{"0xFF", []byte{0xFF}, isa.ErrUnknownOpcode},
 
 		{"ld R, N: no value", []byte{0x10}, isa.ErrTruncated},
@@ -283,6 +288,8 @@ func argOK(a isa.Arg) bool {
 		return a.Reg == 0 && a.Val <= 0x3F
 	case isa.Imm16, isa.Addr16, isa.Abs:
 		return a.Reg == 0
+	case isa.Pair:
+		return a.Reg.IsPair() && a.Val == 0
 	}
 	return false
 }

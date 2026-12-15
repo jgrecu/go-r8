@@ -41,6 +41,8 @@ func TestRoundTrip(t *testing.T) {
 		"trap 0x20",
 		"push a",
 		"pop c",
+		"push ab",
+		"pop gh",
 	}
 	for _, src := range sources {
 		t.Run(src, func(t *testing.T) {

@@ -50,8 +50,10 @@ var defs = []Def{
 	{"dec", 0x4D, []Kind{Ind}, RegByte},
 	{"dec", 0x4E, []Kind{Abs}, Implied},
 
-	{"push", 0xD0, []Kind{R8}, OpReg}, // D0–D7
-	{"pop", 0xE0, []Kind{R8}, OpReg},  // E0–E7
+	{"push", 0xD0, []Kind{R8}, OpReg},   // D0–D7
+	{"push", 0xD0, []Kind{Pair}, OpReg}, // D8–DB (our choice: high byte first)
+	{"pop", 0xE0, []Kind{R8}, OpReg},    // E0–E7
+	{"pop", 0xE0, []Kind{Pair}, OpReg},  // E8–EB
 
 	{"bra", 0xF0, []Kind{Rel8}, Implied},
 	{"beq", 0xF1, []Kind{Rel8}, Implied},
@@ -114,6 +116,8 @@ func regRange(args []Kind) (first, last Reg) {
 			return A, H
 		case R16:
 			return AB, SP
+		case Pair:
+			return AB, GH
 		}
 	}
 	panic("isa: OpReg form without an R8 or R16 operand") // a bug in defs; TestTableRows catches it
