@@ -65,7 +65,9 @@ The repository has two packages, asm (text ⇄ bytes) and cpu (runs bytes), plus
 | `dec (RR)` | `0x4D` | | decrement byte at address in RR |
 | `dec (NN)` | `0x4E` | address | decrement byte at 16-bit address NN |
 | `push R` | `0xD0`–`0xD7` | | store register R at address sp, then decrement sp |
+| `push RR` | `0xD8`–`0xDB` | | push the high byte, then the low byte (as two `push R`) |
 | `pop R` | `0xE0`–`0xE7` | | increment sp, then load byte at address sp into R |
+| `pop RR` | `0xE8`–`0xEB` | | pop the low byte, then the high byte (reverse of `push RR`) |
 | `bra` | `0xF0` | signed byte or label | branch always |
 | `beq` | `0xF1` | signed byte or label | branch if Z is set |
 | `bne` | `0xF2` | signed byte or label | branch if Z is clear |
@@ -78,7 +80,7 @@ The repository has two packages, asm (text ⇄ bytes) and cpu (runs bytes), plus
 
 Branch offsets count from the start of the next instruction.
 
-The stack grows downward, and sp points at the next free byte. Reset sets sp to `0x0000` and nothing checks its bounds, so set sp with `ld sp, NN` before using `push` or `pop`. Otherwise the first push overwrites address `0x0000` and sp wraps to `0xFFFF`, where the reset vector lives. Only the 8-bit forms (`a`–`h`) are implemented so far.
+The stack grows downward, and sp points at the next free byte. Reset sets sp to `0x0000` and nothing checks its bounds, so set sp with `ld sp, NN` before using `push` or `pop`. Otherwise the first push overwrites address `0x0000` and sp wraps to `0xFFFF`, where the reset vector lives. The manual doesn't say which byte of a pair `push RR` stores first; we push the high byte first, so after the push sp+1 holds the low byte, as in the manual's call frame (p. 43). `push ps` and `pop ps` (`0xDC`, `0xEC`) are not implemented yet, and `sp` can't be pushed. [`examples/pair.asm`](examples/pair.asm) copies `ab` into `cd` through the stack.
 
 Trap `0x20` writes register `a` to the CPU's output as one byte, so a program can print. Any other code in range stops the CPU with an `*UnhandledTrapError`, since there's no trap table yet. A code above `0x3F` is an illegal instruction.
 
