@@ -88,6 +88,17 @@ func disagreement(c *cpu.CPU, start uint16, in isa.Inst, n int, decErr, stepErr 
 		if c.PC != next && c.PC != taken {
 			return in.Def.Mnemonic() + ": PC is neither the next instruction nor the target"
 		}
+	case in.Def.Mnemonic() == "ret":
+		// The sweep starts from a cleared CPU: sp = 0, and boxes 0x0001/0x0002
+		// (SP+1, SP+2) hold 00 00. So ret must return to 0x0000 and pop 2 bytes.
+		if c.PC != 0x0000 || c.SP != 0x0002 {
+			return fmt.Sprintf("ret: PC = 0x%04X, SP = 0x%04X, want 0x0000, 0x0002", c.PC, c.SP)
+		}
+	case in.Def.Mnemonic() == "call":
+		// call jumps to NN, like jmp, and pushes 2 bytes from sp = 0 (wraps to 0xFFFE).
+		if c.PC != in.Args[0].Val || c.SP != 0xFFFE {
+			return fmt.Sprintf("call: PC = 0x%04X, SP = 0x%04X, want 0x%04X, 0xFFFE", c.PC, c.SP, in.Args[0].Val)
+		}
 	default:
 		if c.PC != next {
 			return in.Def.Mnemonic() + ": PC did not move by the instruction's size"

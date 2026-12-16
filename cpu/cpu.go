@@ -141,6 +141,17 @@ func (c *CPU) Step() error {
 		c.PC++
 	case 0xF7: // jmp NN
 		c.PC = c.word(c.PC + 1)
+	case 0xF8: // call NN
+		target := c.word(c.PC + 1)       // read NN first, low byte first like jmp
+		back := c.PC + 3                 // the instruction after the call
+		c.Memory[c.SP] = byte(back >> 8) // high byte first (our choice, like push RR)
+		c.SP--
+		c.Memory[c.SP] = byte(back) // low byte: ends at SP+1, as on p. 43
+		c.SP--
+		c.PC = target
+	case 0x07: // ret: the reverse of call
+		c.PC = c.word(c.SP + 1) // SP+1 low byte, SP+2 high byte
+		c.SP += 2               // drop the two bytes
 	case 0xF0: // bra
 		c.branch(true)
 	case 0xF1: // beq: Z on

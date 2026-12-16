@@ -75,6 +75,8 @@ func TestDecode(t *testing.T) {
 		{"inc (NN)", []byte{0x3E, 0x00, 0xC0}, "inc", []isa.Arg{abs(0xC000)}, 3},
 		{"dec (NN)", []byte{0x4E, 0x34, 0x12}, "dec", []isa.Arg{abs(0x1234)}, 3},
 		{"jmp NN", []byte{0xF7, 0x34, 0x12}, "jmp", []isa.Arg{addr16(0x1234)}, 3},
+		{"call NN", []byte{0xF8, 0x34, 0x12}, "call", []isa.Arg{addr16(0x1234)}, 3},
+		{"ret", []byte{0x07}, "ret", nil, 1},
 
 		// Branches keep the raw offset byte.
 		{"bra", []byte{0xF0, 0xFD}, "bra", []isa.Arg{rel8(0xFD)}, 2},
@@ -125,7 +127,6 @@ func TestDecodeErrors(t *testing.T) {
 		{"empty", nil, isa.ErrTruncated},
 
 		{"0x02: not in the manual", []byte{0x02}, isa.ErrUnknownOpcode},
-		{"0xF8: gap before trap", []byte{0xF8}, isa.ErrUnknownOpcode},
 		{"0xDC: push ps, not implemented", []byte{0xDC}, isa.ErrUnknownOpcode},
 		{"0xEC: pop ps, not implemented", []byte{0xEC}, isa.ErrUnknownOpcode},
 		{"0xFF", []byte{0xFF}, isa.ErrUnknownOpcode},

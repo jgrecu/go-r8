@@ -1945,3 +1945,84 @@ func TestStepPopRR(t *testing.T) {
 		})
 	}
 }
+
+func TestStepCall(t *testing.T) {
+	t.Parallel()
+	var c CPU
+	c.PC = 0x0100
+	copy(c.Memory[0x0100:], []byte{0xF8, 0xF0, 0x01}) // call 0x01F0
+	c.SP = 0x0205
+	c.PS = FlagZ | FlagN | FlagC // call changes no flags (p. 43)
+	if err := c.Step(); err != nil {
+		t.Fatal(err)
+	}
+	if c.PC != 0x01F0 {
+		t.Errorf("PC = 0x%04X, want the target", c.PC)
+	}
+	if c.SP != 0x0203 {
+		t.Errorf("SP = 0x%04X, want 0x0203: two bytes pushed", c.SP)
+	}
+	// p. 43: (SP+1) low byte, (SP+2) high byte of the return address.
+	// word reads low byte first, so this is the frame table as one line.
+	if got := c.word(c.SP + 1); got != 0x0103 {
+		t.Errorf("return address at SP+1 = 0x%04X, want 0x0103", got)
+	}
+	if c.PS != FlagZ|FlagN|FlagC {
+		t.Errorf("PS = %08b, want unchanged", c.PS)
+	}
+}
+
+func TestStepCallReadsNNBeforePushing(t *testing.T) {
+	t.Parallel()
+	var c CPU
+	c.PC = 0x0100
+	copy(c.Memory[0x0100:], []byte{0xF8, 0x00, 0x20}) // call 0x2000: NN in boxes 0x0101, 0x0102
+	c.SP = 0x0102                                     // the stack sits on top of NN
+	if err := c.Step(); err != nil {
+		t.Fatal(err)
+	}
+	if c.PC != 0x2000 { // our choice: operands are read before any write
+		t.Errorf("PC = 0x%04X, want 0x2000: NN must be read before the pushes overwrite it", c.PC)
+	}
+}
+
+func TestStepRet(t *testing.T) {
+	t.Parallel()
+	var c CPU
+	c.PC = 0x0400
+	c.Memory[0x0400] = 0x07 // ret
+	c.SP = 0x0203
+	c.Memory[0x0204] = 0x03      // SP+1: return address low byte (p. 43)
+	c.Memory[0x0205] = 0x01      // SP+2: high byte
+	c.PS = FlagZ | FlagN | FlagC // ret changes no flags (p. 43)
+	if err := c.Step(); err != nil {
+		t.Fatal(err)
+	}
+	if c.PC != 0x0103 {
+		t.Errorf("PC = 0x%04X, want the return address", c.PC)
+	}
+	if c.SP != 0x0205 {
+		t.Errorf("SP = 0x%04X, want 0x0205: two bytes popped", c.SP)
+	}
+	if c.PS != FlagZ|FlagN|FlagC {
+		t.Errorf("PS = %08b, want unchanged", c.PS)
+	}
+}
+
+// call, then ret: back to the instruction after the call, sp where it started.
+func TestStepCallRet(t *testing.T) {
+	t.Parallel()
+	var c CPU
+	copy(c.Memory[0x0100:], []byte{0xF8, 0x00, 0x02}) // call 0x0200
+	c.Memory[0x0200] = 0x07                           // ret
+	c.PC = 0x0100
+	c.SP = 0x0205
+	for range 2 {
+		if err := c.Step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c.PC != 0x0103 || c.SP != 0x0205 {
+		t.Errorf("PC = 0x%04X, SP = 0x%04X, want 0x0103, 0x0205", c.PC, c.SP)
+	}
+}

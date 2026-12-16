@@ -28,6 +28,7 @@ func (d *Def) Args() []Kind { return slices.Clone(d.args) }
 var defs = []Def{
 	{"halt", 0x00, nil, Implied},
 	{"nop", 0x01, nil, Implied},
+	{"ret", 0x07, nil, Implied},
 
 	{"ld", 0x10, []Kind{R8, Imm8}, OpReg},   // 10–17
 	{"ld", 0x10, []Kind{R16, Imm16}, OpReg}, // 18–1C
@@ -63,6 +64,7 @@ var defs = []Def{
 	{"bmi", 0xF5, []Kind{Rel8}, Implied},
 	{"bpl", 0xF6, []Kind{Rel8}, Implied},
 	{"jmp", 0xF7, []Kind{Addr16}, Implied},
+	{"call", 0xF8, []Kind{Addr16}, Implied}, // NN low byte first, like jmp (our choice)
 	{"trap", 0xF9, []Kind{Trap}, Implied},
 }
 

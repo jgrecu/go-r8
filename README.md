@@ -44,6 +44,7 @@ The repository has two packages, asm (text ⇄ bytes) and cpu (runs bytes), plus
 | -------- | ------ | ------- | ------ |
 | `halt` | `0x00` | | stop execution |
 | `nop` | `0x01` | | do nothing |
+| `ret` | `0x07` | | pop the return address (low byte, then high) and jump to it |
 | `ld R, N` | `0x10`–`0x17` | byte | load byte N into register R |
 | `ld RR, NN` | `0x18`–`0x1B` | word or label | load word NN into pair RR |
 | `ld sp, NN` | `0x1C` | word or label | load word NN into sp |
@@ -76,11 +77,12 @@ The repository has two packages, asm (text ⇄ bytes) and cpu (runs bytes), plus
 | `bmi` | `0xF5` | signed byte or label | branch if N is set |
 | `bpl` | `0xF6` | signed byte or label | branch if N is clear |
 | `jmp` | `0xF7` | address or label | jump to the 16-bit address |
+| `call` | `0xF8` | address or label | push the address of the next instruction, then jump |
 | `trap T` | `0xF9` | trap code `0x00`–`0x3F` | call trap T (see below) |
 
 Branch offsets count from the start of the next instruction.
 
-The stack grows downward, and sp points at the next free byte. Reset sets sp to `0x0000` and nothing checks its bounds, so set sp with `ld sp, NN` before using `push` or `pop`. Otherwise the first push overwrites address `0x0000` and sp wraps to `0xFFFF`, where the reset vector lives. The manual doesn't say which byte of a pair `push RR` stores first; we push the high byte first, so after the push sp+1 holds the low byte, as in the manual's call frame (p. 43). `push ps` and `pop ps` (`0xDC`, `0xEC`) are not implemented yet, and `sp` can't be pushed. [`examples/pair.asm`](examples/pair.asm) copies `ab` into `cd` through the stack.
+The stack grows downward, and sp points at the next free byte. Reset sets sp to `0x0000` and nothing checks its bounds, so set sp with `ld sp, NN` before using `push`, `pop` or `call`. Otherwise the first push overwrites address `0x0000` and sp wraps to `0xFFFF`, where the reset vector lives. The manual doesn't say which byte of a pair `push RR` stores first; we push the high byte first, so after the push sp+1 holds the low byte, as in the manual's call frame (p. 43). `call` pushes its return address the same way, high byte first, so `ret` finds the low byte at sp+1 and the high byte at sp+2; it reads NN before pushing, so a stack that overlaps the operand doesn't change the target. Neither changes the flags. `push ps` and `pop ps` (`0xDC`, `0xEC`) are not implemented yet, and `sp` can't be pushed. [`examples/pair.asm`](examples/pair.asm) copies `ab` into `cd` through the stack.
 
 Trap `0x20` writes register `a` to the CPU's output as one byte, so a program can print. Any other code in range stops the CPU with an `*UnhandledTrapError`, since there's no trap table yet. A code above `0x3F` is an illegal instruction.
 
