@@ -132,6 +132,8 @@ go run ./cmd/asm examples/hello.asm
 go run ./cmd/monitor -go program.bin
 ```
 
+[`examples/call.asm`](examples/call.asm) prints two lines through one subroutine, with `call` and `ret`; run it the same way.
+
 `asm -d` decodes every byte as an instruction, so it shows the string's bytes as instructions, or stops at one that isn't an instruction.
 
 ### Library
